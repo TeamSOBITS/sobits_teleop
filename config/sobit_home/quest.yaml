@@ -247,6 +247,7 @@
           dominant_over: 4
           speed: 0.6
           fast_speed: 0.6
+          max_lead: 0  # default 0 = off; >0 = max rad the command may lead the joint
       hand_left:
         joints_name:
         - hand_left_finger_l_mcp_joint
@@ -257,6 +258,7 @@
           dominant_over: 0
           speed: 0.6
           fast_speed: 0.6
+          max_lead: 0  # default 0 = off; >0 = max rad the command may lead the joint
     controller_tracking:
       groups_name:
       - head
