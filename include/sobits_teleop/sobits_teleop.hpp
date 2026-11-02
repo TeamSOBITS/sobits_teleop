@@ -52,8 +52,8 @@ struct JointMap
   float speed = 0.0f;
   float fast_speed = 0.0f;
   // Anti-windup lead cap (rad): how far the command may run ahead of the measured
-  // joint. <=0 keeps the legacy free-running integrator.
-  double max_lead = -1.0;
+  // joint. <=0 (default) keeps the legacy jog.
+  double max_lead = 0.0;
   double min_pos = 0.0;
   double max_pos = 0.0;
 };
@@ -342,7 +342,6 @@ private:
   // Stabilized jogging state (only used when max_lead > 0).
   std::map<std::string, double> cmd_pos_;         // integrated command
   std::map<std::string, bool> joint_active_prev_;  // was the joint driven last tick
-  double joint_max_lead_ = -1.0;                   // global default for JointMap::max_lead
   // Frame all Quest tracking resolves in; must be fixed to the arm's root.
   std::string base_frame_ = "base_footprint";
   double teleop_rate_hz_ = 100.0;

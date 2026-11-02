@@ -4,11 +4,6 @@
     - controller_joints
 
     controller_joints:
-      # max_lead: how far (rad) the command may lead the real joint. Setting it enables
-      # the stabilized path (anti-windup + halt on release). Omit it for legacy jogging.
-      # Can be overridden per joint (see joint4). <=0 = legacy behaviour.
-      max_lead: 0.15
-
       groups_name:
       - arm
       - gripper
@@ -27,6 +22,7 @@
           axis_sign: 1
           speed: 0.02
           fast_speed: 0.05
+          max_lead: 0.15      # rad the command may lead the joint; <=0 = legacy jog
         joint2:
           button: 0           # X
           fast_button: 4      # L1
@@ -34,6 +30,7 @@
           axis_sign: -1
           speed: 0.02
           fast_speed: 0.05
+          max_lead: 0.15
         joint3:
           button: 2           # /\
           fast_button: 4      # L1
@@ -41,6 +38,7 @@
           axis_sign: -1
           speed: 0.02
           fast_speed: 0.05
+          max_lead: 0.15
         joint4:
           button: 3           # []
           fast_button: 4      # L1
@@ -56,6 +54,7 @@
           axis_sign: -1
           speed: 0.02
           fast_speed: 0.05
+          max_lead: 0.15
 
       gripper:
         joints_name:
@@ -67,3 +66,4 @@
           axis_sign: 1
           speed: 0.01
           fast_speed: 0.02
+          max_lead: 0.15

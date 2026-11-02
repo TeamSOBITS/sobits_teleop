@@ -435,8 +435,6 @@ void SOBITSTeleop::load_parameters()
   {
     std::vector<std::string> joint_groups;
     get_param("controller_joints.groups_name", joint_groups);
-    // Global anti-windup default (<=0 = legacy behaviour); per-joint overrides below.
-    get_lead_param("controller_joints.max_lead", joint_max_lead_);
 
     for (const auto & joint_group : joint_groups) {
       std::vector<std::string> joint_names;
@@ -466,7 +464,6 @@ void SOBITSTeleop::load_parameters()
             jm.speed);
         get_param("controller_joints." + joint_group + "." + joint_name + ".fast_speed",
             jm.fast_speed);
-        jm.max_lead = joint_max_lead_;
         get_lead_param("controller_joints." + joint_group + "." + joint_name + ".max_lead",
             jm.max_lead);
         jm.joint_trajectory_topic = group_trajectory_topic(joint_group);

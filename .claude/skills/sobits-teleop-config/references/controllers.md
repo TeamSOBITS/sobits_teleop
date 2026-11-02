@@ -59,6 +59,8 @@ controller_joints:
       dominant_over: -1   # only drive while |axis| exceeds this axis
       speed: 0.1          # rad per 50 ms tick at full deflection
       fast_speed: 0.5
+      max_lead: 0         # >0: cap how far (rad) the command leads the joint and
+                          # halt on release; <=0 or omitted = legacy jog
 ```
 
 With both `button` and `enable_axis` unset the joint is **always live**.

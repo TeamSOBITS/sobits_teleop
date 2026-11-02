@@ -92,11 +92,12 @@ gripper.
 
 ## 4. Tuning — `config/omx_f/ps4.yaml` (live: edit + relaunch teleop, no rebuild)
 
-- `max_lead` — how far the command may lead the real joint (rad). Smaller = crisper
-  stop; larger = pushes harder (e.g. a wrist working against gravity). Can be set
-  per-joint (see `joint4`), which overrides the global value. Omitting it, or setting
-  it `<= 0`, restores the legacy free-running jog.
+- `max_lead` (per joint) — how far the command may lead the real joint (rad), i.e.
+  how hard the servo pushes. Smaller = crisper stop; larger = pushes harder (`joint4`,
+  the wrist, uses 0.30 to lift against gravity). Omitting it, or `<= 0`, keeps the
+  legacy jog.
 - `speed` / `fast_speed` — per-joint step size (`fast_speed` used while L1 held).
+  These set how fast the command moves, not how hard it pushes; see `max_lead`.
 - `robot_description_source_node` (in `common.yaml`) — which node to read
   `robot_description` from. Absolute (`/robot_state_publisher`) for OMX, whose bringup
   is not namespaced.

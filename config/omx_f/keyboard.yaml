@@ -15,9 +15,6 @@
     - controller_joints
 
     controller_joints:
-      # See ps4.yaml. <=0 = legacy behaviour.
-      max_lead: 0.15
-
       groups_name:
       - arm
 
@@ -35,6 +32,7 @@
           axis_sign: 1
           speed: 0.02
           fast_speed: 0.05
+          max_lead: 0.15      # rad the command may lead the joint; <=0 = legacy jog
         joint2:
           button: 2           # key '2'
           fast_button: 9      # key '9'
@@ -42,6 +40,7 @@
           axis_sign: -1
           speed: 0.02
           fast_speed: 0.05
+          max_lead: 0.15
         joint3:
           button: 3           # key '3'
           fast_button: 9      # key '9'
@@ -49,6 +48,7 @@
           axis_sign: -1
           speed: 0.02
           fast_speed: 0.05
+          max_lead: 0.15
         joint4:
           button: 4           # key '4'
           fast_button: 9      # key '9'
@@ -56,6 +56,7 @@
           axis_sign: 1
           speed: 0.02
           fast_speed: 0.05
+          max_lead: 0.30      # wrist: extra lead to push against gravity going up
         joint5:
           button: 5           # key '5'
           fast_button: 9      # key '9'
@@ -63,3 +64,4 @@
           axis_sign: -1
           speed: 0.02
           fast_speed: 0.05
+          max_lead: 0.15
