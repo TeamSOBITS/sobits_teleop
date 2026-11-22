@@ -186,8 +186,8 @@ configは同梱済みで，新しいロボットへの移植はこのディレ�
           axis:        1    # ジョイスティック軸
           axis_sign:   1    # 正負を反転する場合は-1
           dominant_over: -1 # この軸より大きい間だけ駆動．-1で無効
-          speed:       0.1  # 通常速度
-          fast_speed:  0.5  # 高速モード時の速度
+          speed:       2.0  # 通常速度 [rad/s]
+          fast_speed:  10.0 # 高速モード時の速度 [rad/s]
 
     controller_poses:        # 定義済みポーズへの移動
       trigger: 8            # 任意の修飾ボタン．不要なら省略
@@ -269,7 +269,7 @@ controller_poses:
     axis_sign: -1
     to_button: -1         # 軸のないデバイス用のボタン指定
     from_button: -1
-    speed: 0.6            # 最大変位時の1周期（50 ms換算）あたりrad
+    speed: 12.0           # 最大変位時の速度 [rad/s]
 ```
 
 端点はポーズから取得するため，関節の値の定義は一箇所で済みます．2つのポーズが

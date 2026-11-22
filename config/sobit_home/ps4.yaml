@@ -32,16 +32,16 @@
           fast_button: 6
           axis: 1
           axis_sign: 1
-          speed: 0.1
-          fast_speed: 0.5
+          speed: 2.0
+          fast_speed: 10.0
           max_lead: 0  # default 0 = off; >0 = max rad the command may lead the joint
         head_pan_joint:
           button: 2
           fast_button: 6
           axis: 0
           axis_sign: 1
-          speed: 0.1
-          fast_speed: 0.5
+          speed: 2.0
+          fast_speed: 10.0
           max_lead: 0  # default 0 = off; >0 = max rad the command may lead the joint
       body:
         joints_name:
@@ -51,8 +51,8 @@
           fast_button: 6
           axis: 1
           axis_sign: 1
-          speed: 0.1
-          fast_speed: 0.2
+          speed: 2.0
+          fast_speed: 4.0
           max_lead: 0  # default 0 = off; >0 = max rad the command may lead the joint
       arm_left:
         joints_name:
@@ -67,48 +67,48 @@
           fast_button: 6
           axis: 1
           axis_sign: -1
-          speed: 0.1
-          fast_speed: 0.5
+          speed: 2.0
+          fast_speed: 10.0
           max_lead: 0  # default 0 = off; >0 = max rad the command may lead the joint
         arm_left_upper_roll_joint:
           button: 1
           fast_button: 6
           axis: 0
           axis_sign: 1
-          speed: 0.1
-          fast_speed: 0.5
+          speed: 2.0
+          fast_speed: 10.0
           max_lead: 0  # default 0 = off; >0 = max rad the command may lead the joint
         arm_left_upper_flex_joint:
           button: 0
           fast_button: 6
           axis: 0
           axis_sign: -1
-          speed: 0.1
-          fast_speed: 0.5
+          speed: 2.0
+          fast_speed: 10.0
           max_lead: 0  # default 0 = off; >0 = max rad the command may lead the joint
         arm_left_elbow_joint:
           button: 0
           fast_button: 6
           axis: 1
           axis_sign: -1
-          speed: 0.1
-          fast_speed: 0.5
+          speed: 2.0
+          fast_speed: 10.0
           max_lead: 0  # default 0 = off; >0 = max rad the command may lead the joint
         arm_left_wrist_tilt_joint:
           button: 7
           fast_button: 6
           axis: 1
           axis_sign: -1
-          speed: 0.1
-          fast_speed: 0.5
+          speed: 2.0
+          fast_speed: 10.0
           max_lead: 0  # default 0 = off; >0 = max rad the command may lead the joint
         arm_left_wrist_roll_joint:
           button: 7
           fast_button: 6
           axis: 0
           axis_sign: -1
-          speed: 0.1
-          fast_speed: 0.5
+          speed: 2.0
+          fast_speed: 10.0
           max_lead: 0  # default 0 = off; >0 = max rad the command may lead the joint
       arm_right:
         joints_name:
@@ -123,48 +123,48 @@
           fast_button: 6
           axis: 4
           axis_sign: 1
-          speed: 0.1
-          fast_speed: 0.5
+          speed: 2.0
+          fast_speed: 10.0
           max_lead: 0  # default 0 = off; >0 = max rad the command may lead the joint
         arm_right_upper_roll_joint:
           button: 1
           fast_button: 6
           axis: 3
           axis_sign: 1
-          speed: 0.1
-          fast_speed: 0.5
+          speed: 2.0
+          fast_speed: 10.0
           max_lead: 0  # default 0 = off; >0 = max rad the command may lead the joint
         arm_right_upper_flex_joint:
           button: 0
           fast_button: 6
           axis: 3
           axis_sign: -1
-          speed: 0.1
-          fast_speed: 0.5
+          speed: 2.0
+          fast_speed: 10.0
           max_lead: 0  # default 0 = off; >0 = max rad the command may lead the joint
         arm_right_elbow_joint:
           button: 0
           fast_button: 6
           axis: 4
           axis_sign: 1
-          speed: 0.1
-          fast_speed: 0.5
+          speed: 2.0
+          fast_speed: 10.0
           max_lead: 0  # default 0 = off; >0 = max rad the command may lead the joint
         arm_right_wrist_tilt_joint:
           button: 7
           fast_button: 6
           axis: 4
           axis_sign: 1
-          speed: 0.1
-          fast_speed: 0.5
+          speed: 2.0
+          fast_speed: 10.0
           max_lead: 0  # default 0 = off; >0 = max rad the command may lead the joint
         arm_right_wrist_roll_joint:
           button: 7
           fast_button: 6
           axis: 3
           axis_sign: -1
-          speed: 0.1
-          fast_speed: 0.5
+          speed: 2.0
+          fast_speed: 10.0
           max_lead: 0  # default 0 = off; >0 = max rad the command may lead the joint
     controller_poses:
       trigger: 8

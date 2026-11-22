@@ -96,7 +96,7 @@ gripper.
   how hard the servo pushes. Smaller = crisper stop; larger = pushes harder (`joint4`,
   the wrist, uses 0.30 to lift against gravity). Omitting it, or `<= 0`, keeps the
   legacy jog.
-- `speed` / `fast_speed` — per-joint step size (`fast_speed` used while L1 held).
+- `speed` / `fast_speed` — per-joint speed in rad/s (`fast_speed` used while L1 held).
   These set how fast the command moves, not how hard it pushes; see `max_lead`.
 - `robot_description_source_node` (in `common.yaml`) — which node to read
   `robot_description` from. Absolute (`/robot_state_publisher`) for OMX, whose bringup

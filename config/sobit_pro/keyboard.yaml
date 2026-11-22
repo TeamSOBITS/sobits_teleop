@@ -17,16 +17,16 @@
           fast_button: 7
           axis: 1
           axis_sign: 1
-          speed: 0.1
-          fast_speed: 0.5
+          speed: 2.0
+          fast_speed: 10.0
           max_lead: 0  # default 0 = off; >0 = max rad the command may lead the joint
         head_pan_joint:
           button: 1
           fast_button: 7
           axis: 0
           axis_sign: 1
-          speed: 0.1
-          fast_speed: 0.5
+          speed: 2.0
+          fast_speed: 10.0
           max_lead: 0  # default 0 = off; >0 = max rad the command may lead the joint
       arm:
         joints_name:
@@ -40,40 +40,40 @@
           fast_button: 7
           axis: 1
           axis_sign: -1
-          speed: 0.1
-          fast_speed: 0.5
+          speed: 2.0
+          fast_speed: 10.0
           max_lead: 0  # default 0 = off; >0 = max rad the command may lead the joint
         arm_elbow_upper_1_tilt_joint:
           button: 3
           fast_button: 7
           axis: 0
           axis_sign: 1
-          speed: 0.1
-          fast_speed: 0.5
+          speed: 2.0
+          fast_speed: 10.0
           max_lead: 0  # default 0 = off; >0 = max rad the command may lead the joint
         arm_elbow_lower_tilt_joint:
           button: 4
           fast_button: 7
           axis: 0
           axis_sign: -1
-          speed: 0.1
-          fast_speed: 0.5
+          speed: 2.0
+          fast_speed: 10.0
           max_lead: 0  # default 0 = off; >0 = max rad the command may lead the joint
         arm_elbow_lower_pan_joint:
           button: 4
           fast_button: 7
           axis: 1
           axis_sign: -1
-          speed: 0.1
-          fast_speed: 0.5
+          speed: 2.0
+          fast_speed: 10.0
           max_lead: 0  # default 0 = off; >0 = max rad the command may lead the joint
         arm_wrist_tilt_joint:
           button: 5
           fast_button: 7
           axis: 1
           axis_sign: -1
-          speed: 0.1
-          fast_speed: 0.5
+          speed: 2.0
+          fast_speed: 10.0
           max_lead: 0  # default 0 = off; >0 = max rad the command may lead the joint
     controller_poses:
       trigger: 8

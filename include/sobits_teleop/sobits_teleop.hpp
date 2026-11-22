@@ -102,7 +102,7 @@ struct PoseBlendMap
   int to_button = -1;       // button alternative to the axis
   int from_button = -1;
   int dominant_over = -1;   // skip while |axis| <= |this axis| (shared stick)
-  double speed = 0.0;       // rad per legacy 50 ms tick at full deflection
+  double speed = 0.0;       // rad/s at full deflection
 };
 
 // Steps through an ordered list of poses, one per button press.
@@ -349,8 +349,6 @@ private:
   // Trajectory horizon, always two ticks: one tick stalls the controller on any
   // timer_ jitter, and a horizon past the tick leaves every goal unfinished.
   double dt() const {return 2.0 * tick_period();}
-  // Scales legacy per-50ms-tick config speeds to the actual loop period.
-  double jog_tick_scale_ = 1.0;
 
   std::vector<std::string> poses_name_;
   std::vector<PoseMap> pose_mappings_;

@@ -57,8 +57,8 @@ controller_joints:
       axis: 0             # the axis that drives the joint
       axis_sign: 1        # -1 to invert
       dominant_over: -1   # only drive while |axis| exceeds this axis
-      speed: 0.1          # rad per 50 ms tick at full deflection
-      fast_speed: 0.5
+      speed: 2.0          # rad/s at full deflection
+      fast_speed: 10.0
       max_lead: 0         # >0: cap how far (rad) the command leads the joint and
                           # halt on release; <=0 or omitted = legacy jog
 ```
@@ -130,7 +130,7 @@ controller_poses:
       axis_sign: -1
       to_button: -1           # button alternative for devices with no axis
       from_button: -1
-      speed: 0.6
+      speed: 12.0
 
   cycles:                     # step through poses, one per press
     cycles_name: [grip_toggle]

@@ -62,8 +62,6 @@ SOBITSTeleop::SOBITSTeleop(const rclcpp::NodeOptions & options)
       "teleop_rate_hz=%.2f is out of sane bounds [1, 1000] — clamping", teleop_rate_hz_);
     teleop_rate_hz_ = std::clamp(teleop_rate_hz_, 1.0, 1000.0);
   }
-  // Config speeds are radians per legacy 50 ms tick; scale so teleop_rate_hz_ doesn't change jog speed.
-  jog_tick_scale_ = (1.0 / teleop_rate_hz_) / 0.05;
 
   timer_ = create_wall_timer(
     std::chrono::duration<double>(1.0 / teleop_rate_hz_),
@@ -1095,9 +1093,9 @@ void SOBITSTeleop::process_joints()
 
     const bool fast = button_down(m.fast_button) || axis_held(m.fast_axis);
 
-    // Config speeds are radians per legacy 50 ms tick — scale to the actual loop rate.
+    // Config speeds are rad/s; integrate over one loop period.
     const double delta_pos =
-      axis_val * m.axis_sign * (fast ? m.fast_speed : m.speed) * jog_tick_scale_;
+      axis_val * m.axis_sign * (fast ? m.fast_speed : m.speed) * tick_period();
 
     double out_pos;
     if (m.max_lead <= 0.0) {
@@ -1199,7 +1197,7 @@ void SOBITSTeleop::process_pose_blends()
     }
 
     const bool toward_to = deflection > 0.0;
-    const double step = bl.speed * std::abs(deflection) * jog_tick_scale_;
+    const double step = bl.speed * std::abs(deflection) * tick_period();
 
     for (const auto & bg : bl.groups) {
       trajectory_msgs::msg::JointTrajectory traj;

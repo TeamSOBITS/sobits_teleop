@@ -207,7 +207,7 @@
           dominant_over: 5
           to_button: -1
           from_button: -1
-          speed: 0.6
+          speed: 12.0
         hand_left_grip:
           from: hand_left_open
           to: hand_left_close
@@ -218,7 +218,7 @@
           dominant_over: 1
           to_button: -1
           from_button: -1
-          speed: 0.6
+          speed: 12.0
       cycles:
         cycles_name:
         - hand_right_toggle
@@ -245,8 +245,8 @@
           axis: 5
           axis_sign: -1
           dominant_over: 4
-          speed: 0.6
-          fast_speed: 0.6
+          speed: 12.0
+          fast_speed: 12.0
           max_lead: 0  # default 0 = off; >0 = max rad the command may lead the joint
       hand_left:
         joints_name:
@@ -256,8 +256,8 @@
           axis: 1
           axis_sign: 1
           dominant_over: 0
-          speed: 0.6
-          fast_speed: 0.6
+          speed: 12.0
+          fast_speed: 12.0
           max_lead: 0  # default 0 = off; >0 = max rad the command may lead the joint
     controller_tracking:
       groups_name:

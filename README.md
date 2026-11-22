@@ -189,8 +189,8 @@ robot-independent.
           axis:        1    # Joystick axis
           axis_sign:   1    # Invert direction if needed
           dominant_over: -1 # Only drive while |axis| exceeds this axis; -1 = off
-          speed:       0.1  # Speed when button pressed
-          fast_speed:  0.5  # Speed when fast_button pressed
+          speed:       2.0  # rad/s when button pressed
+          fast_speed:  10.0 # rad/s when fast_button pressed
 
     controller_poses:        # Move to predefined poses
       trigger: 8            # Optional modifier button; omit for none
@@ -276,7 +276,7 @@ controller_poses:
       dominant_over: -1   # only drive while |axis| exceeds this axis; -1 = off
       to_button: -1       # button alternative for devices with no axis
       from_button: -1
-      speed: 0.6          # rad per legacy 50 ms tick at full deflection
+      speed: 12.0         # rad/s at full deflection
 ```
 
 The endpoints come from the poses, so the joint values live in one place. The
