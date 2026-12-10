@@ -133,3 +133,10 @@ def test_en02_op_floating_mount_closes_along_the_fingers():
         # closing direction (-y right, +y left, mount frame) -> along the fingers; thumb (+x) -> thumb side
         assert np.allclose(r @ [0.0, -sy, 0.0], [1.0, 0.0, 0.0], atol=1e-4)
         assert np.allclose(r @ [1.0, 0.0, 0.0], [0.0, sy, 0.0], atol=1e-4)
+
+
+def test_yubi_floating_mount_upright_with_the_palms_facing():
+    align = cfg('yubi')['floating_mount_rpy']
+    for side, roll in (('right', math.pi / 2), ('left', -math.pi / 2)):
+        palms_in = intrinsic_xyz_matrix(roll, 0, 0)   # palm toward the other hand, thumb up
+        assert np.allclose(palms_in @ intrinsic_xyz_matrix(*align[side]), np.eye(3), atol=1e-4)

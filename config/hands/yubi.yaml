@@ -1,5 +1,9 @@
 # YUBI retargeting: thumb tip - index tip distance [m] -> the driven finger (the other one is a URDF mimic).
 # open: yubi_finger_open of the build (lab 0.94, official 0.7854); the node overrides it from its yubi_variant.
 joint_prefix: "{side}_"
+# Floating mount (no robot): mount frame in the operator's wrist frame (x along the fingers, z out of the back of the
+# hand). Collecting, the palms face each other (thumbs up): rolled -90 (right) / +90 (left) the YUBI then stands
+# upright facing forward (camera up, jaws opening left-right).
+floating_mount_rpy: {right: [-1.5708, 0.0, 0.0], left: [1.5708, 0.0, 0.0]}
 joints:
   right_finger_joint: {source: pinch, range: [0.015, 0.085], open: 0.94, close: 0.0}

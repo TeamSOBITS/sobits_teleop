@@ -7,8 +7,9 @@ Everything runs in the namespace yubi_floating (the Quest app profile of the sam
 - yubi_floating_description: one or two YUBIs on 6 virtual joints each, a head camera on 6 more.
 - hand_retarget per side: controller pose + trigger (input:=controller) or the tracked hand
   (input:=hand) -> <side>_float_* joints and the finger; the app's menu switches the input at
-  run time (quest/teleop_input). The gripper turns with the hand (jaws along the thumb-index
-  pinch); hand_roll adds a roll about the finger axis (left +, right -) if wanted.
+  run time (quest/teleop_input). Hand input: with the palms facing each other (thumbs up) the
+  YUBIs stand upright facing forward (config/hands/yubi.yaml floating_mount_rpy); hand_roll adds a
+  roll about the finger axis (left +, right -).
 - head_follow: headset pose -> head_float_* joints; head_camera/color is the first-person view
   (stereo:=true: the left eye, head_camera_right/color the right eye).
 - ros_tcp_endpoint for the app; the recorder (sobits_vla_rosbag_collection
@@ -287,8 +288,8 @@ def generate_launch_description():
         (
             'hand_roll',
             '0',
-            'hand input: extra gripper roll about the finger axis [deg], left +, right - (0: the'
-            ' jaws close like the thumb-index pinch in any hand pose)',
+            'hand input: extra gripper roll about the finger axis [deg], left +, right - (0: upright'
+            ' YUBI with the palms facing each other)',
         ),
         ('world', '', 'Gazebo world (default: yubi_floating_description/worlds/table_top.sdf)'),
         ('gz_gui', 'false', 'Gazebo GUI (false: server only, sensors still render)'),
