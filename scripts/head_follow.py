@@ -5,8 +5,8 @@ Subscribes  /tf: <base_frame> -> <hmd_frame> (the Quest app's headset pose, FLU,
 Publishes   <float_topic> (std_msgs/Float64MultiArray): x y z roll pitch yaw of head_float_*,
             pose = anchor * hmd * offset (anchor places the operator in the world, offset =
             eye -> camera).
-Holds the last pose while the headset pose stops (timeout_s). Reads the /tf message directly,
-so the Quest clock offset does not matter.
+Holds the last pose while the headset pose stops (timeout_s), start_xyzrpy before the first.
+Reads the /tf message directly, so the Quest clock offset does not matter.
 """
 
 import time
@@ -33,6 +33,8 @@ class HeadFollowNode(Node):
             rpy_to_matrix(*p('offset_rpy', [0.0, 0.0, 0.0]).value),
         )
         self.timeout = p('timeout_s', 0.5).value
+        # Until the first headset pose: a standing operator's eyes (the joints start at the floor)
+        self.start = [float(v) for v in p('start_xyzrpy', [0.0, 0.0, 1.45, 0.0, 0.3, 0.0]).value]
         self.filter = LowPass(p('alpha', 0.6).value)
         self.pub = self.create_publisher(
             Float64MultiArray, p('float_topic', 'head_float_controller/commands').value, 10
@@ -57,6 +59,8 @@ class HeadFollowNode(Node):
             if not fresh:
                 self.filter.reset()
         if not fresh:
+            if self.last is None:
+                self.pub.publish(Float64MultiArray(data=self.start))
             return
         j = floating_joints(self.anchor @ self.pose @ self.offset, self.last)
         self.last = list(self.filter(j))

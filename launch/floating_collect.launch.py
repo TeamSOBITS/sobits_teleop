@@ -10,8 +10,8 @@ Everything runs in the namespace yubi_floating (the Quest app profile of the sam
   run time (quest/teleop_input).
 - head_follow: headset pose -> head_float_* joints; head_camera/color is the first-person view.
 - ros_tcp_endpoint for the app; the recorder (sobits_vla_rosbag_collection
-  robot_name:=yubi_floating) with record:=true (Quest buttons through the gamepad client, status
-  for the HUD).
+  robot_name:=yubi_floating) with record:=true: controller buttons through the gamepad client,
+  the app's Record / Save / Discard buttons through quest_record_bridge (task:=<label>).
 Poses are in base_footprint = the Quest data frame; the world's table is 0.45-1.05 m ahead of it.
 """
 
@@ -247,6 +247,16 @@ def launch_setup(context):
                 }.items(),
             )
         )
+        # The app's Record / Save / Discard buttons (hand tracking has no controller buttons)
+        actions.append(
+            Node(
+                package='sobits_teleop',
+                executable='quest_record_bridge.py',
+                namespace=NS,
+                output='screen',
+                parameters=[{'task': a['task']}],
+            )
+        )
     return actions
 
 
@@ -272,6 +282,7 @@ def generate_launch_description():
         ),
         ('record', 'true', 'start the sobits_vla recorder (robot_name yubi_floating)'),
         ('record_directory', '', 'recorder output (empty: its default)'),
+        ('task', 'put the cube on the plate', 'task label of the recorded episodes'),
     ]
     return LaunchDescription(
         [DeclareLaunchArgument(n, default_value=d, description=t) for n, d, t in args]
