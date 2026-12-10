@@ -53,7 +53,8 @@ def controllers_yaml(hand, side, floating, use_sim_time):
 
 def launch_setup(context):
     a = {k: context.launch_configurations[k] for k in
-         ('hand', 'side', 'mount', 'hardware', 'variant', 'port', 'rviz', 'gz_gui', 'retarget', 'fake_hand')}
+         ('hand', 'side', 'mount', 'hardware', 'variant', 'port', 'rviz', 'gz_gui', 'retarget', 'fake_hand',
+          'world')}
     sim = a['hardware'] == 'gz'
     if a['hand'] == 'yubi' and a['hardware'] == 'dynamixel':
         raise RuntimeError('YUBI servo hardware is not wired yet: use hardware:=mock or gz')
@@ -68,7 +69,8 @@ def launch_setup(context):
                     parameters=[{'robot_description': description, 'use_sim_time': sim}])]
     if sim:
         gz = os.path.join(get_package_share_directory('ros_gz_sim'), 'launch', 'gz_sim.launch.py')
-        flags = '-r empty.sdf' if a['gz_gui'] == 'true' else '-r -s empty.sdf'
+        # headless: server only, sensors (cameras in the world) still render through EGL
+        flags = f"-r {a['world']}" if a['gz_gui'] == 'true' else f"-r -s --headless-rendering {a['world']}"
         actions += [
             IncludeLaunchDescription(PythonLaunchDescriptionSource(gz), launch_arguments={'gz_args': flags}.items()),
             Node(package='ros_gz_sim', executable='create', output='screen',
@@ -106,6 +108,7 @@ def generate_launch_description():
         DeclareLaunchArgument('port', default_value='/dev/ttyUSB4', description='EN02-OP Dynamixel port'),
         DeclareLaunchArgument('rviz', default_value='false', choices=['true', 'false']),
         DeclareLaunchArgument('gz_gui', default_value='false', choices=['true', 'false']),
+        DeclareLaunchArgument('world', default_value='empty.sdf', description='gz world (hardware:=gz)'),
         DeclareLaunchArgument('retarget', default_value='false', choices=['true', 'false']),
         DeclareLaunchArgument('fake_hand', default_value='false', choices=['true', 'false']),
         OpaqueFunction(function=launch_setup),
