@@ -8,7 +8,8 @@ Everything runs in the namespace yubi_floating (the Quest app profile of the sam
 - hand_retarget per side: controller pose + trigger (input:=controller) or the tracked hand
   (input:=hand) -> <side>_float_* joints and the finger; the app's menu switches the input at
   run time (quest/teleop_input).
-- head_follow: headset pose -> head_float_* joints; head_camera/color is the first-person view.
+- head_follow: headset pose -> head_float_* joints; head_camera/color is the first-person view
+  (stereo:=true: the left eye, head_camera_right/color the right eye).
 - ros_tcp_endpoint for the app; the recorder (sobits_vla_rosbag_collection
   robot_name:=yubi_floating) with record:=true: controller buttons through the gamepad client,
   the app's Record / Save / Discard buttons through quest_record_bridge (task:=<label>).
@@ -32,7 +33,7 @@ FLOAT = ['x', 'y', 'z', 'roll', 'pitch', 'yaw']
 ELP_INFO = 'package://yubi_description/config/elp_fisheye_640x480.yaml'
 
 
-def controllers_yaml(sides, head, use_sim_time):
+def controllers_yaml(sides, head, use_sim_time, gain):
     cm = {
         'update_rate': 100,
         'use_sim_time': use_sim_time,
@@ -55,6 +56,8 @@ def controllers_yaml(sides, head, use_sim_time):
         params['head_float_controller'] = {'joints': [f'head_float_{a}_joint' for a in FLOAT]}
     # /** keys: the controller manager runs in the namespace (gz plugin <ros><namespace>)
     out = {'/**/controller_manager': {'ros__parameters': cm}}
+    # gz_ros2_control's position loop: joint velocity = gain * error * update_rate
+    out['/**/gz_ros_control'] = {'ros__parameters': {'position_proportional_gain': gain}}
     out.update({f'/**/{k}': {'ros__parameters': v} for k, v in params.items()})
     f = tempfile.NamedTemporaryFile('w', prefix='yubi_floating_', suffix='.yaml', delete=False)
     yaml.safe_dump(out, f)
@@ -72,13 +75,15 @@ def launch_setup(context):
         raise RuntimeError(
             f'simulator {a["simulator"]!r}: gz | mock (mujoco / isaac: not wired yet)'
         )
-    yaml_path, controllers = controllers_yaml(sides, True, sim)
+    yaml_path, controllers = controllers_yaml(sides, True, sim, float(a['float_gain']))
     desc_share = get_package_share_directory('yubi_floating_description')
     xacro_file = os.path.join(desc_share, 'urdf', 'yubi_floating.urdf.xacro')
     xargs = (
         f' left:={a["left"]} right:={a["right"]} variant:={a["variant"]}'
         f' simulator:={a["simulator"]} namespace:={NS} controllers_yaml:={yaml_path}'
+        f' head_stereo:={a["stereo"]} stereo_baseline:={a["stereo_baseline"]}'
     )
+    heads = ['head_camera'] + (['head_camera_right'] if a['stereo'] == 'true' else [])
     description = ParameterValue(Command(['xacro ', xacro_file, xargs]), value_type=str)
     world = a['world'] or os.path.join(desc_share, 'worlds', 'table_top.sdf')
 
@@ -112,11 +117,14 @@ def launch_setup(context):
                 namespace=NS,
                 output='log',
                 arguments=['/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock']
-                + [f'/{NS}/head_camera/color@sensor_msgs/msg/Image[gz.msgs.Image']
+                + [f'/{NS}/{h}/color@sensor_msgs/msg/Image[gz.msgs.Image' for h in heads]
                 + [f'/{NS}/head_camera/camera_info@sensor_msgs/msg/CameraInfo[gz.msgs.CameraInfo']
                 + [f'/{NS}/{c}/color@sensor_msgs/msg/Image[gz.msgs.Image' for c in cams],
                 remappings=[
-                    (f'/{NS}/head_camera/color', f'/{NS}/head_camera/color/image_raw'),
+                    (f'/{NS}/{h}/color', f'/{NS}/{h}/color/image_raw')
+                    for h in heads
+                ]
+                + [
                     (f'/{NS}/head_camera/camera_info', f'/{NS}/head_camera/color/camera_info'),
                 ]
                 + [(f'/{NS}/{c}/color', f'/{NS}/{c}/color_gz/image_raw') for c in cams],
@@ -168,7 +176,7 @@ def launch_setup(context):
                     }
                 ],
             )
-            for c in ['head_camera'] + cams
+            for c in heads + cams
         ]
     else:
         actions.append(
@@ -273,6 +281,14 @@ def generate_launch_description():
         ),
         ('world', '', 'Gazebo world (default: yubi_floating_description/worlds/table_top.sdf)'),
         ('gz_gui', 'false', 'Gazebo GUI (false: server only, sensors still render)'),
+        ('stereo', 'true', 'stereo head camera: head_camera left eye, head_camera_right right eye'),
+        ('stereo_baseline', '0.063', 'stereo eye distance [m]'),
+        (
+            'float_gain',
+            '0.6',
+            'gz position loop gain (velocity = gain * error * 100 Hz); 0.6: head 40 ms behind, no'
+            ' overshoot (plugin default 0.1: 125 ms)',
+        ),
         ('endpoint', 'true', 'start ros_tcp_endpoint for the Quest app'),
         (
             'ros_ip',
