@@ -1,7 +1,7 @@
 """Teleoperated data collection with floating YUBI grippers in simulation (no robot), Quest.
 
 ros2 launch sobits_teleop floating_collect.launch.py [simulator:=gz] [left:=true right:=true]
-    [input:=controller|hand] [record:=true] [world:=<sdf>] [gz_gui:=false] [ros_ip:=0.0.0.0]
+    [input:=controller|hand] [record:=true] [world:=<sdf>] [gz_gui:=false] [ros_ip:=127.0.0.1]
 
 Everything runs in the namespace yubi_floating (the Quest app profile of the same name):
 - yubi_floating_description: one or two YUBIs on 6 virtual joints each, a head camera on 6 more.
@@ -264,7 +264,12 @@ def generate_launch_description():
         ('world', '', 'Gazebo world (default: yubi_floating_description/worlds/table_top.sdf)'),
         ('gz_gui', 'false', 'Gazebo GUI (false: server only, sensors still render)'),
         ('endpoint', 'true', 'start ros_tcp_endpoint for the Quest app'),
-        ('ros_ip', '0.0.0.0', 'ros_tcp_endpoint listen address'),
+        (
+            'ros_ip',
+            '127.0.0.1',
+            'ros_tcp_endpoint listen address (127.0.0.1: Quest over adb reverse; a LAN address'
+            ' exposes the unauthenticated endpoint to that network)',
+        ),
         ('record', 'true', 'start the sobits_vla recorder (robot_name yubi_floating)'),
         ('record_directory', '', 'recorder output (empty: its default)'),
     ]
