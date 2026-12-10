@@ -1,0 +1,79 @@
+#!/usr/bin/env python3
+"""Quest headset pose -> a floating head camera (6 virtual joints), teleoperation without a robot.
+
+Subscribes  /tf: <base_frame> -> <hmd_frame> (the Quest app's headset pose, FLU, x forward, z up).
+Publishes   <float_topic> (std_msgs/Float64MultiArray): x y z roll pitch yaw of head_float_*,
+            pose = anchor * hmd * offset (anchor places the operator in the world, offset =
+            eye -> camera).
+Holds the last pose while the headset pose stops (timeout_s). Reads the /tf message directly,
+so the Quest clock offset does not matter.
+"""
+
+import time
+
+from hand_retarget_core import floating_joints, LowPass, quat_to_matrix, rpy_to_matrix, transform
+import rclpy
+from rclpy.node import Node
+from std_msgs.msg import Float64MultiArray
+from tf2_msgs.msg import TFMessage
+
+
+class HeadFollowNode(Node):
+    def __init__(self):
+        super().__init__('head_follow')
+        p = self.declare_parameter
+        self.base_frame = p('base_frame', 'base_footprint').value
+        self.hmd_frame = p('hmd_frame', 'hmd_odom').value
+        self.anchor = transform(
+            p('anchor_xyz', [0.0, 0.0, 0.0]).value,
+            rpy_to_matrix(*p('anchor_rpy', [0.0, 0.0, 0.0]).value),
+        )
+        self.offset = transform(
+            p('offset_xyz', [0.0, 0.0, 0.0]).value,
+            rpy_to_matrix(*p('offset_rpy', [0.0, 0.0, 0.0]).value),
+        )
+        self.timeout = p('timeout_s', 0.5).value
+        self.filter = LowPass(p('alpha', 0.6).value)
+        self.pub = self.create_publisher(
+            Float64MultiArray, p('float_topic', 'head_float_controller/commands').value, 10
+        )
+        self.create_subscription(TFMessage, '/tf', self.on_tf, 100)
+        self.pose, self.stamp, self.last = None, 0.0, None
+        self.tracking = False
+        self.create_timer(1.0 / p('rate_hz', 60.0).value, self.tick)
+
+    def on_tf(self, msg):
+        for t in msg.transforms:
+            if t.child_frame_id == self.hmd_frame and t.header.frame_id == self.base_frame:
+                r, q = t.transform.translation, t.transform.rotation
+                self.pose = transform([r.x, r.y, r.z], quat_to_matrix([q.x, q.y, q.z, q.w]))
+                self.stamp = time.monotonic()
+
+    def tick(self):
+        fresh = self.pose is not None and time.monotonic() - self.stamp < self.timeout
+        if fresh != self.tracking:
+            self.tracking = fresh
+            self.get_logger().info('headset tracked' if fresh else 'headset pose lost: holding')
+            if not fresh:
+                self.filter.reset()
+        if not fresh:
+            return
+        j = floating_joints(self.anchor @ self.pose @ self.offset, self.last)
+        self.last = list(self.filter(j))
+        self.pub.publish(Float64MultiArray(data=[float(v) for v in self.last]))
+
+
+def main():
+    rclpy.init()
+    node = HeadFollowNode()
+    try:
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.destroy_node()
+        rclpy.try_shutdown()
+
+
+if __name__ == '__main__':
+    main()

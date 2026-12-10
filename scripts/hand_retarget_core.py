@@ -90,6 +90,15 @@ class HandRetargeter:
             q.append(q_open + c * (q_close - q_open))
         return self.names(), q, f
 
+    def grip(self, closure):
+        """Return (joint names, positions [rad]): every joint at one closure (0 open, 1 closed)."""
+        c = min(1.0, max(0.0, float(closure)))
+        q = [per_side(v, self.side) for v in (self.modes[self.mode].values() if self.mode else [])]
+        for spec in self.joints.values():
+            q_open, q_close = per_side(spec['open'], self.side), per_side(spec['close'], self.side)
+            q.append(q_open + c * (q_close - q_open))
+        return self.names(), q
+
 
 class LowPass:
     """First-order filter per element; alpha = weight of the new sample (1 = no filtering)."""

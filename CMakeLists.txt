@@ -163,6 +163,7 @@ install(DIRECTORY
 install(PROGRAMS
   scripts/tracking_test.py
   scripts/hand_retarget.py
+  scripts/head_follow.py
   scripts/hand_retarget_core.py
   scripts/hand_retarget_dex.py
   scripts/fake_quest_hand.py

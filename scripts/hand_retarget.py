@@ -4,6 +4,9 @@
 Subscribes  <input_topic> (geometry_msgs/PoseArray): 26 XR Hands joint poses of one hand (Unity
             QuestHandPublisher, FLU, frame base_footprint); fewer poses = hand not tracked.
             ~/mode (std_msgs/String): EN02-OP 3finger | 2finger.
+            ~/input and <input_select_topic> (std_msgs/String): hand | controller (Quest menu).
+            input:=controller: /tf <base_frame> -> <controller_frame> (the Quest controller pose)
+            and <joy_topic> axis <trigger_axis> (0 open .. 1 closed) instead of the hand joints.
 Publishes   <command_topic> (trajectory_msgs/JointTrajectory): finger targets for
             hand_<side>_position_controller.
             <float_topic> (std_msgs/Float64MultiArray, floating:=true): x y z roll pitch yaw
@@ -11,7 +14,7 @@ Publishes   <command_topic> (trajectory_msgs/JointTrajectory): finger targets fo
             ~/wrist_pose (geometry_msgs/PoseStamped): hand mount target in the input frame
             (anchor not applied).
             ~/status (std_msgs/String, JSON, on change and at status_hz): side, hand, backend,
-            mode, state = waiting (no hand yet) | tracked | lost (holding the last command).
+            mode, input, state = waiting (no hand yet) | tracked | lost (holding the last command).
 Backends (param backend): rules (hand_retarget_core, angle / pinch maps) | dex
 (hand_retarget_dex, DexPilot; multi-finger hands only, others fall back to rules).
 Holds the last command while tracking is lost (no message for timeout_s or an untracked message).
@@ -38,7 +41,9 @@ from hand_retarget_core import (
 import numpy as np
 import rclpy
 from rclpy.node import Node
+from sensor_msgs.msg import Joy
 from std_msgs.msg import Float64MultiArray, String
+from tf2_msgs.msg import TFMessage
 from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 import yaml
 
@@ -83,13 +88,14 @@ class HandRetargetNode(Node):
             from hand_retarget_dex import DexRetargeter
 
             self.retarget = DexRetargeter(cfg, side, mode)
-        else:
-            overrides = {}
-            if hand == 'yubi':
-                overrides['right_finger_joint'] = {
-                    'open': YUBI_OPEN[p('yubi_variant', 'lab').value]
-                }
+        overrides = {}
+        if hand == 'yubi':
+            overrides['right_finger_joint'] = {'open': YUBI_OPEN[p('yubi_variant', 'lab').value]}
+        if backend != 'dex':
             self.retarget = HandRetargeter(cfg, side, mode, overrides)
+        # Controller input: the trigger drives every joint between open and close (rules table).
+        with open(os.path.join(hands_dir, f'{hand}.yaml')) as f:
+            self.grip_map = HandRetargeter(yaml.safe_load(f), side, mode, overrides)
         self.filter = LowPass(p('alpha', 0.5).value)
         self.timeout = p('timeout_s', 0.3).value
         self.dt = p('time_from_start_s', 0.1).value
@@ -105,6 +111,15 @@ class HandRetargetNode(Node):
         )
         self.float_filter = LowPass(p('float_alpha', 0.5).value)
         self.last_float = None
+        self.input = p('input', 'hand').value
+        self.base_frame = p('base_frame', 'base_footprint').value
+        self.controller_frame = p('controller_frame', f'{side}_controller_odom').value
+        self.controller_offset = transform(
+            p('controller_offset_xyz', [0.0, 0.0, 0.0]).value,
+            rpy_to_matrix(*p('controller_offset_rpy', [0.0, 0.0, 0.0]).value),
+        )
+        self.trigger_axis = p('trigger_axis', 2 if side == 'left' else 6).value
+        self.controller, self.controller_stamp, self.trigger = None, 0.0, 0.0
 
         self.cmd_pub = self.create_publisher(
             JointTrajectory,
@@ -119,8 +134,16 @@ class HandRetargetNode(Node):
             PoseArray, p('input_topic', f'quest/hand/{side}/joints').value, self.on_hand, 10
         )
         self.create_subscription(String, '~/mode', self.on_mode, 10)
+        self.create_subscription(String, '~/input', self.on_input, 10)
+        self.create_subscription(
+            String, p('input_select_topic', 'quest/teleop_input').value, self.on_input, 10
+        )
+        self.create_subscription(TFMessage, '/tf', self.on_tf, 100)
+        self.create_subscription(Joy, p('joy_topic', 'joy').value, self.on_joy, 10)
         self.status_pub = self.create_publisher(String, '~/status', 10)
         self.info = {'side': side, 'hand': hand, 'backend': backend}
+        if self.input not in ('hand', 'controller'):
+            raise ValueError(f'input must be hand or controller, got {self.input!r}')
         self.state, self.sent = 'waiting', None
         self.create_timer(1.0 / p('status_hz', 2.0).value, lambda: self.publish_status(True))
         self.latest, self.stamp = None, 0.0
@@ -128,11 +151,35 @@ class HandRetargetNode(Node):
         self.create_timer(1.0 / p('rate_hz', 30.0).value, self.tick)
         self.get_logger().info(
             f'{hand} {side} ({backend}): joints {self.retarget.names()} floating={self.floating}'
+            f' input={self.input}'
         )
+
+    def on_input(self, msg):
+        if msg.data not in ('hand', 'controller'):
+            self.get_logger().warn(f'input must be hand or controller, got {msg.data!r}')
+            return
+        if msg.data != self.input:
+            self.get_logger().info(f'input {msg.data}')
+            self.input = msg.data
+            self.filter.reset()
+            self.float_filter.reset()
+            self.publish_status()
+
+    def on_tf(self, msg):
+        for t in msg.transforms:
+            if t.child_frame_id == self.controller_frame and t.header.frame_id == self.base_frame:
+                r, q = t.transform.translation, t.transform.rotation
+                self.controller = transform([r.x, r.y, r.z], quat_to_matrix([q.x, q.y, q.z, q.w]))
+                self.controller_stamp = time.monotonic()
+
+    def on_joy(self, msg):
+        if len(msg.axes) > self.trigger_axis:
+            self.trigger = float(msg.axes[self.trigger_axis])
 
     def on_mode(self, msg):
         try:
             self.retarget.set_mode(msg.data)
+            self.grip_map.set_mode(msg.data)
             self.get_logger().info(f'mode {msg.data}')
             self.publish_status()
         except ValueError as e:
@@ -145,7 +192,11 @@ class HandRetargetNode(Node):
         self.latest, self.stamp = msg, time.monotonic()
 
     def tick(self):
-        fresh = self.latest is not None and time.monotonic() - self.stamp < self.timeout
+        now = time.monotonic()
+        if self.input == 'controller':
+            fresh = self.controller is not None and now - self.controller_stamp < self.timeout
+        else:
+            fresh = self.latest is not None and now - self.stamp < self.timeout
         if fresh != self.tracking:
             self.get_logger().info(
                 'tracking' if fresh else 'tracking lost: holding the last command'
@@ -158,9 +209,19 @@ class HandRetargetNode(Node):
                 self.float_filter.reset()
         if not fresh:
             return
-        msg = self.latest
-        pos = np.array([[q.position.x, q.position.y, q.position.z] for q in msg.poses])
-        names, q, _ = self.retarget(pos)
+        if self.input == 'controller':
+            names, q = self.grip_map.grip(self.trigger)
+            target, frame = self.controller @ self.controller_offset, self.base_frame
+        else:
+            msg = self.latest
+            pos = np.array([[v.position.x, v.position.y, v.position.z] for v in msg.poses])
+            names, q, _ = self.retarget(pos)
+            w = msg.poses[WRIST]
+            o = w.orientation
+            wrist = transform(
+                [w.position.x, w.position.y, w.position.z], quat_to_matrix([o.x, o.y, o.z, o.w])
+            )
+            target, frame = wrist @ self.offset, msg.header.frame_id
         q = self.filter(q)
         traj = JointTrajectory(joint_names=names)
         traj.points = [
@@ -171,14 +232,9 @@ class HandRetargetNode(Node):
         ]
         self.cmd_pub.publish(traj)
 
-        w = msg.poses[WRIST]
-        wrist = transform(
-            [w.position.x, w.position.y, w.position.z],
-            quat_to_matrix([w.orientation.x, w.orientation.y, w.orientation.z, w.orientation.w]),
-        )
-        target = wrist @ self.offset
         out = PoseStamped()
-        out.header = msg.header
+        out.header.frame_id = frame
+        out.header.stamp = self.get_clock().now().to_msg()
         out.pose.position.x, out.pose.position.y, out.pose.position.z = (
             float(v) for v in target[:3, 3]
         )
@@ -195,7 +251,12 @@ class HandRetargetNode(Node):
             self.float_pub.publish(Float64MultiArray(data=[float(v) for v in self.last_float]))
 
     def publish_status(self, heartbeat=False):
-        status = {**self.info, 'mode': self.retarget.mode or '', 'state': self.state}
+        status = {
+            **self.info,
+            'mode': self.retarget.mode or '',
+            'input': self.input,
+            'state': self.state,
+        }
         if heartbeat or status != self.sent:
             self.sent = status
             self.status_pub.publish(String(data=json.dumps(status)))

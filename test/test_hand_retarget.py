@@ -104,3 +104,23 @@ def test_floating_joints_unwrap_toward_the_previous_angles():
     t = transform([0, 0, 0], intrinsic_xyz_matrix(math.pi - 0.01, 0.0, 0.0))
     j = floating_joints(t, previous=[0, 0, 0, -math.pi + 0.02, 0, 0])
     assert j[3] == pytest.approx(-math.pi - 0.01)
+
+
+@pytest.mark.parametrize(
+    'trigger,expected', [(0.0, 0.94), (0.5, 0.47), (1.0, 0.0), (1.7, 0.0), (-1.0, 0.94)]
+)
+def test_yubi_trigger_grip_is_linear_and_clamped(trigger, expected):
+    names, q = HandRetargeter(cfg('yubi'), 'right').grip(trigger)
+    assert names == ['right_right_finger_joint']
+    assert q[0] == pytest.approx(expected)
+
+
+@pytest.mark.parametrize('side', ['left', 'right'])
+def test_en02_trigger_grip_ends_match_the_fist_and_open_maps(side):
+    r = HandRetargeter(cfg('en02_op'), side)
+    for grip in (0.0, 1.0):
+        names, q_hand, _ = r(synthetic_hand(grip, side))
+        names_g, q_grip = r.grip(grip)
+        assert names_g == names and q_grip[0] == q_hand[0]   # gear held per mode in both
+    _, q2 = HandRetargeter(cfg('en02_op'), side, mode='2finger').grip(0.5)
+    assert abs(q2[0]) == pytest.approx(1.5707)
