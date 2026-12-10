@@ -1,6 +1,8 @@
 """One hand without a robot: EN02-OP or YUBI, fixed or floating, on mock hardware, Gazebo or its servos.
 
 ros2 launch sobits_teleop hand_standalone.launch.py hand:=en02_op side:=right mount:=floating hardware:=mock
+retarget:=true starts hand_retarget (Quest hand -> fingers, wrist -> floating mount); fake_hand:=true replaces
+the Quest with fake_quest_hand (grip cycle, wrist circle). world = base_footprint of the Quest data.
 Controllers (same names as on SOBIT HOME): hand_<side>_position_controller (JointTrajectoryController, fingers),
 hand_<side>_float_controller (JointGroupPositionController, the 6 virtual joints of mount:=floating).
 """
@@ -51,7 +53,7 @@ def controllers_yaml(hand, side, floating, use_sim_time):
 
 def launch_setup(context):
     a = {k: context.launch_configurations[k] for k in
-         ('hand', 'side', 'mount', 'hardware', 'variant', 'port', 'rviz', 'gz_gui')}
+         ('hand', 'side', 'mount', 'hardware', 'variant', 'port', 'rviz', 'gz_gui', 'retarget', 'fake_hand')}
     sim = a['hardware'] == 'gz'
     if a['hand'] == 'yubi' and a['hardware'] == 'dynamixel':
         raise RuntimeError('YUBI servo hardware is not wired yet: use hardware:=mock or gz')
@@ -80,6 +82,13 @@ def launch_setup(context):
     actions.append(Node(package='controller_manager', executable='spawner', output='screen',
                         arguments=controllers + ['--controller-manager-timeout', '60'],
                         parameters=[{'use_sim_time': sim}]))
+    if a['retarget'] == 'true':
+        actions.append(Node(package='sobits_teleop', executable='hand_retarget.py', output='screen',
+                            parameters=[{'hand': a['hand'], 'side': a['side'], 'yubi_variant': a['variant'],
+                                         'floating': a['mount'] == 'floating', 'use_sim_time': sim}]))
+    if a['fake_hand'] == 'true':
+        actions.append(Node(package='sobits_teleop', executable='fake_quest_hand.py', output='screen',
+                            parameters=[{'side': a['side'], 'use_sim_time': sim}]))
     if a['rviz'] == 'true':
         actions.append(Node(package='rviz2', executable='rviz2', arguments=['-f', 'world'],
                             parameters=[{'use_sim_time': sim}]))
@@ -97,5 +106,7 @@ def generate_launch_description():
         DeclareLaunchArgument('port', default_value='/dev/ttyUSB4', description='EN02-OP Dynamixel port'),
         DeclareLaunchArgument('rviz', default_value='false', choices=['true', 'false']),
         DeclareLaunchArgument('gz_gui', default_value='false', choices=['true', 'false']),
+        DeclareLaunchArgument('retarget', default_value='false', choices=['true', 'false']),
+        DeclareLaunchArgument('fake_hand', default_value='false', choices=['true', 'false']),
         OpaqueFunction(function=launch_setup),
     ])
