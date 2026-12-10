@@ -7,7 +7,8 @@ Everything runs in the namespace yubi_floating (the Quest app profile of the sam
 - yubi_floating_description: one or two YUBIs on 6 virtual joints each, a head camera on 6 more.
 - hand_retarget per side: controller pose + trigger (input:=controller) or the tracked hand
   (input:=hand) -> <side>_float_* joints and the finger; the app's menu switches the input at
-  run time (quest/teleop_input).
+  run time (quest/teleop_input). The gripper turns with the hand (jaws along the thumb-index
+  pinch); hand_roll adds a roll about the finger axis (left +, right -) if wanted.
 - head_follow: headset pose -> head_float_* joints; head_camera/color is the first-person view
   (stereo:=true: the left eye, head_camera_right/color the right eye).
 - ros_tcp_endpoint for the app; the recorder (sobits_vla_rosbag_collection
@@ -16,6 +17,7 @@ Everything runs in the namespace yubi_floating (the Quest app profile of the sam
 Poses are in base_footprint = the Quest data frame; the world's table is 0.45-1.05 m ahead of it.
 """
 
+import math
 import os
 import tempfile
 
@@ -199,6 +201,7 @@ def launch_setup(context):
             parameters=[{'use_sim_time': sim}],
         )
     )
+    roll = math.radians(float(a['hand_roll']))
     for s in sides:
         actions.append(
             Node(
@@ -214,6 +217,8 @@ def launch_setup(context):
                         'yubi_variant': a['variant'],
                         'floating': True,
                         'input': a['input'],
+                        # XR wrist frame: x along the fingers, z out of the back of the hand
+                        'wrist_offset_rpy': [roll if s == 'left' else -roll, 0.0, 0.0],
                         'use_sim_time': sim,
                     }
                 ],
@@ -278,6 +283,12 @@ def generate_launch_description():
             'input',
             'controller',
             'controller (pose + trigger) | hand (hand tracking); app can switch',
+        ),
+        (
+            'hand_roll',
+            '0',
+            'hand input: extra gripper roll about the finger axis [deg], left +, right - (0: the'
+            ' jaws close like the thumb-index pinch in any hand pose)',
         ),
         ('world', '', 'Gazebo world (default: yubi_floating_description/worlds/table_top.sdf)'),
         ('gz_gui', 'false', 'Gazebo GUI (false: server only, sensors still render)'),

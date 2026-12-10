@@ -124,3 +124,12 @@ def test_en02_trigger_grip_ends_match_the_fist_and_open_maps(side):
         assert names_g == names and q_grip[0] == q_hand[0]   # gear held per mode in both
     _, q2 = HandRetargeter(cfg('en02_op'), side, mode='2finger').grip(0.5)
     assert abs(q2[0]) == pytest.approx(1.5707)
+
+
+def test_en02_op_floating_mount_closes_along_the_fingers():
+    align = cfg('en02_op')['floating_mount_rpy']
+    for side, sy in (('right', 1.0), ('left', -1.0)):
+        r = intrinsic_xyz_matrix(*align[side])   # roll 0, pitch 0: the yaw rotation alone
+        # closing direction (-y right, +y left, mount frame) -> along the fingers; thumb (+x) -> thumb side
+        assert np.allclose(r @ [0.0, -sy, 0.0], [1.0, 0.0, 0.0], atol=1e-4)
+        assert np.allclose(r @ [1.0, 0.0, 0.0], [0.0, sy, 0.0], atol=1e-4)

@@ -2,6 +2,10 @@
 # group states <side>_hand_{2,3}finger_{open,close} (sobit_home_moveit_config/config/hand/en02_op.srdf.xacro).
 # range: human flexion [deg] mapped to closure 0..1; tune per operator. Thumb -> c, index -> l, middle -> r.
 joint_prefix: "hand_{side}_"
+# Floating mount (no robot): mount frame in the operator's wrist frame (x along the fingers, z out of the back of the
+# hand). EN02-OP closes toward -y (right) / +y (left) with the thumb (c) on +x: it closes along the fingers, thumb on
+# the thumb side.
+floating_mount_rpy: {right: [0.0, 0.0, 1.5708], left: [0.0, 0.0, -1.5708]}
 # l_mcp turns the switching gear (r_mcp mimics it): held per mode, not retargeted. First mode = default.
 modes:
   3finger:

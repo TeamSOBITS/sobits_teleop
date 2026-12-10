@@ -4,12 +4,14 @@ ros2 launch sobits_teleop hand_standalone.launch.py hand:=en02_op side:=right mo
     hardware:=mock
 retarget:=true starts hand_retarget (Quest hand -> fingers, wrist -> floating mount), backend:=
 rules | dex picks its retargeting; fake_hand:=true replaces the Quest with fake_quest_hand (grip
-cycle, wrist circle). world = base_footprint of the Quest data.
+cycle, wrist circle). world = base_footprint of the Quest data. hand_roll:=<deg> rolls the hand about
+the finger axis (left +, right -; floating_collect uses 90 for YUBI).
 Controllers (same names as on SOBIT HOME): hand_<side>_position_controller
 (JointTrajectoryController, fingers), hand_<side>_float_controller
 (JointGroupPositionController, the 6 virtual joints of mount:=floating).
 """
 
+import math
 import os
 import tempfile
 
@@ -87,6 +89,8 @@ def launch_setup(context):
             'fake_hand',
             'world',
             'backend',
+            'hand_roll',
+            'fake_palm',
         )
     }
     sim = a['hardware'] == 'gz'
@@ -159,6 +163,7 @@ def launch_setup(context):
             parameters=[{'use_sim_time': sim}],
         )
     )
+    roll = math.radians(float(a['hand_roll']))
     if a['retarget'] == 'true':
         actions.append(
             Node(
@@ -172,6 +177,7 @@ def launch_setup(context):
                         'yubi_variant': a['variant'],
                         'backend': a['backend'],
                         'floating': a['mount'] == 'floating',
+                        'wrist_offset_rpy': [roll if a['side'] == 'left' else -roll, 0.0, 0.0],
                         'use_sim_time': sim,
                     }
                 ],
@@ -183,7 +189,7 @@ def launch_setup(context):
                 package='sobits_teleop',
                 executable='fake_quest_hand.py',
                 output='screen',
-                parameters=[{'side': a['side'], 'use_sim_time': sim}],
+                parameters=[{'side': a['side'], 'palm': a['fake_palm'], 'use_sim_time': sim}],
             )
         )
     if a['rviz'] == 'true':
@@ -223,6 +229,17 @@ def generate_launch_description():
             ),
             DeclareLaunchArgument('retarget', default_value='false', choices=['true', 'false']),
             DeclareLaunchArgument('fake_hand', default_value='false', choices=['true', 'false']),
+            DeclareLaunchArgument(
+                'fake_palm',
+                default_value='down',
+                choices=['down', 'in'],
+                description='fake_hand: palm down or facing the other hand (thumb up, as when collecting)',
+            ),
+            DeclareLaunchArgument(
+                'hand_roll',
+                default_value='0',
+                description='retarget: roll about the finger axis [deg], left +, right -',
+            ),
             DeclareLaunchArgument(
                 'backend',
                 default_value='rules',

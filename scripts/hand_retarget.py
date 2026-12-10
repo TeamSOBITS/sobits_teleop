@@ -95,7 +95,8 @@ class HandRetargetNode(Node):
             self.retarget = HandRetargeter(cfg, side, mode, overrides)
         # Controller input: the trigger drives every joint between open and close (rules table).
         with open(os.path.join(hands_dir, f'{hand}.yaml')) as f:
-            self.grip_map = HandRetargeter(yaml.safe_load(f), side, mode, overrides)
+            rules_cfg = yaml.safe_load(f)
+        self.grip_map = HandRetargeter(rules_cfg, side, mode, overrides)
         self.filter = LowPass(p('alpha', 0.5).value)
         self.timeout = p('timeout_s', 0.3).value
         self.dt = p('time_from_start_s', 0.1).value
@@ -105,10 +106,12 @@ class HandRetargetNode(Node):
             rpy_to_matrix(*p('anchor_rpy', [0.0, 0.0, 0.0]).value),
         )
         self.anchor = anchor
+        # floating: the hand's mount frame in the operator's wrist frame (hand config), after wrist_offset
+        align = rules_cfg.get('floating_mount_rpy', {}).get(side, [0.0, 0.0, 0.0])
         self.offset = transform(
             p('wrist_offset_xyz', [0.0, 0.0, 0.0]).value,
             rpy_to_matrix(*p('wrist_offset_rpy', [0.0, 0.0, 0.0]).value),
-        )
+        ) @ transform([0.0, 0.0, 0.0], rpy_to_matrix(*(align if self.floating else [0.0, 0.0, 0.0])))
         self.float_filter = LowPass(p('float_alpha', 0.5).value)
         self.last_float = None
         self.input = p('input', 'hand').value
