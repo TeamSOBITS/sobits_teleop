@@ -140,3 +140,14 @@ def test_yubi_floating_mount_upright_with_the_palms_facing():
     for side, roll in (('right', math.pi / 2), ('left', -math.pi / 2)):
         palms_in = intrinsic_xyz_matrix(roll, 0, 0)   # palm toward the other hand, thumb up
         assert np.allclose(palms_in @ intrinsic_xyz_matrix(*align[side]), np.eye(3), atol=1e-4)
+
+
+def test_en02_op_floating_mount_puts_the_fist_on_the_pinch_point():
+    c = cfg('en02_op')
+    for side, sy in (('right', 1.0), ('left', -1.0)):
+        # meeting point of the EN02-OP fist tips in its mount frame (URDF FK): 121 mm toward -y (right)
+        meet = np.array([-0.0068, -0.1215 * sy, 0.0])
+        r = intrinsic_xyz_matrix(*c['floating_mount_rpy'][side])
+        in_wrist = np.array(c['floating_mount_xyz'][side]) + r @ meet
+        h = synthetic_hand(1.0, side)
+        assert np.linalg.norm(in_wrist - (h[THUMB[-1]] + h[INDEX[-1]]) / 2) < 0.006

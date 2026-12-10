@@ -107,11 +107,13 @@ class HandRetargetNode(Node):
         )
         self.anchor = anchor
         # floating: the hand's mount frame in the operator's wrist frame (hand config), after wrist_offset
-        align = rules_cfg.get('floating_mount_rpy', {}).get(side, [0.0, 0.0, 0.0])
+        zero = [0.0, 0.0, 0.0]
+        align_rpy = rules_cfg.get('floating_mount_rpy', {}).get(side, zero) if self.floating else zero
+        align_xyz = rules_cfg.get('floating_mount_xyz', {}).get(side, zero) if self.floating else zero
         self.offset = transform(
-            p('wrist_offset_xyz', [0.0, 0.0, 0.0]).value,
-            rpy_to_matrix(*p('wrist_offset_rpy', [0.0, 0.0, 0.0]).value),
-        ) @ transform([0.0, 0.0, 0.0], rpy_to_matrix(*(align if self.floating else [0.0, 0.0, 0.0])))
+            p('wrist_offset_xyz', zero).value,
+            rpy_to_matrix(*p('wrist_offset_rpy', zero).value),
+        ) @ transform(align_xyz, rpy_to_matrix(*align_rpy))
         self.float_filter = LowPass(p('float_alpha', 0.5).value)
         self.last_float = None
         self.input = p('input', 'hand').value

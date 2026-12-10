@@ -6,6 +6,9 @@ joint_prefix: "hand_{side}_"
 # hand). EN02-OP closes toward -y (right) / +y (left) with the thumb (c) on +x: it closes along the fingers, thumb on
 # the thumb side.
 floating_mount_rpy: {right: [0.0, 0.0, 1.5708], left: [0.0, 0.0, -1.5708]}
+# Mount origin in the wrist frame [m]: where the three tips meet (fist) lands on the thumb-index pinch point of the
+# synthetic hand (81 mm back, 40 mm to the thumb side, 26 mm to the palm); research 2026-12-10 en02_vs_hand.
+floating_mount_xyz: {right: [-0.0808, 0.0403, -0.026], left: [-0.0808, -0.0403, -0.026]}
 # l_mcp turns the switching gear (r_mcp mimics it): held per mode, not retargeted. First mode = default.
 modes:
   3finger:
