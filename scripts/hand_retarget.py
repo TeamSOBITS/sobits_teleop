@@ -194,7 +194,6 @@ class HandRetargetNode(Node):
             self.last_float = list(self.float_filter(j))
             self.float_pub.publish(Float64MultiArray(data=[float(v) for v in self.last_float]))
 
-
     def publish_status(self, heartbeat=False):
         status = {**self.info, 'mode': self.retarget.mode or '', 'state': self.state}
         if heartbeat or status != self.sent:
