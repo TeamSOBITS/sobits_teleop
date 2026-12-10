@@ -64,9 +64,9 @@ class HandRetargetNode(Node):
         self.last_float = None
 
         self.cmd_pub = self.create_publisher(
-            JointTrajectory, p('command_topic', f'/hand_{side}_position_controller/joint_trajectory').value, 10)
+            JointTrajectory, p('command_topic', f'hand_{side}_position_controller/joint_trajectory').value, 10)
         self.float_pub = self.create_publisher(
-            Float64MultiArray, p('float_topic', f'/hand_{side}_float_controller/commands').value, 10)
+            Float64MultiArray, p('float_topic', f'hand_{side}_float_controller/commands').value, 10)
         self.wrist_pub = self.create_publisher(PoseStamped, '~/wrist_pose', 10)
         self.create_subscription(PoseArray, p('input_topic', f'quest/hand/{side}/joints').value, self.on_hand, 10)
         self.create_subscription(String, '~/mode', self.on_mode, 10)

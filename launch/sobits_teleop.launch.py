@@ -1,5 +1,8 @@
 import os
 import sys
+import tempfile
+
+import yaml
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
@@ -15,6 +18,68 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'inc
 import robot_descriptor_params as rdp  # noqa: E402
 
 
+def _retarget_sides(context):
+    v = LaunchConfiguration('hand_retarget').perform(context)
+    return {'none': [], 'left': ['left'], 'right': ['right'], 'both': ['left', 'right']}[v]
+
+
+def _drop_joy_hand(device_yaml, sides):
+    """Copy of the device YAML without the Joy hand mappings (blends, cycles, joints) of `sides`.
+
+    hand_retarget owns those hands; the pose presets (e.g. initial_pose) are kept."""
+    with open(device_yaml) as f:
+        doc = yaml.safe_load(f)
+    params = doc['/**']['ros__parameters']
+
+    def prune(block, list_key, names):
+        if not block or list_key not in block:
+            return
+        for n in names:
+            block.pop(n, None)
+        block[list_key] = [n for n in block[list_key] if n not in names]
+        if not block[list_key]:
+            del block[list_key]
+
+    poses = params.get('controller_poses', {})
+    for side in sides:
+        prune(poses.get('blends'), 'blends_name', [f'hand_{side}_grip'])
+        prune(poses.get('cycles'), 'cycles_name', [f'hand_{side}_toggle'])
+        prune(poses.get('poses'), 'poses_name', [f'hand_{side}_open', f'hand_{side}_close'])
+        prune(params.get('controller_joints'), 'groups_name', [f'hand_{side}'])
+    def drop_empty(d):  # rcl's params parser rejects empty maps ({})
+        for k in list(d):
+            if isinstance(d[k], dict):
+                drop_empty(d[k])
+                if not d[k]:
+                    del d[k]
+    drop_empty(params)
+    out = tempfile.NamedTemporaryFile('w', prefix='sobits_teleop_', suffix='.yaml', delete=False)
+    yaml.safe_dump(doc, out)
+    out.close()
+    return out.name
+
+
+def _make_hand_retarget(context, *args, **kwargs):
+    robot_name = LaunchConfiguration('robot_name').perform(context)
+    hand = LaunchConfiguration('hand_retarget_hand').perform(context)
+    mode = LaunchConfiguration('hand_retarget_mode').perform(context)
+    return [Node(
+        package='sobits_teleop',
+        executable='hand_retarget.py',
+        name=f'hand_retarget_{side}',
+        output='screen',
+        namespace=robot_name,
+        parameters=[{
+            'hand': hand,
+            'side': side,
+            'mode': mode,
+            'yubi_variant': LaunchConfiguration('yubi_model').perform(context),
+            'floating': False,
+            'use_sim_time': LaunchConfiguration('use_sim_time'),
+        }],
+    ) for side in _retarget_sides(context)]
+
+
 def _make_teleop_node(context, *args, **kwargs):
     pkg_name = 'sobits_teleop'
     robot_name = LaunchConfiguration('robot_name').perform(context)
@@ -23,6 +88,9 @@ def _make_teleop_node(context, *args, **kwargs):
     common_yaml = os.path.join(cfg_dir, 'common.yaml')
     device_yaml = os.path.join(cfg_dir, f'{device}.yaml')
 
+    sides = _retarget_sides(context)
+    if sides:
+        device_yaml = _drop_joy_hand(device_yaml, sides)
     parameters = [common_yaml, device_yaml]
     desc = rdp.try_load(robot_name)
     if desc is not None:
@@ -32,6 +100,9 @@ def _make_teleop_node(context, *args, **kwargs):
             print(f'[sobits_teleop] WARNING: {key} in common.yaml is overridden by '
                   f"robot descriptor '{desc.robot_id}'")
         parameters.append(overrides)
+    if LaunchConfiguration('arm_from_hand').perform(context) == 'true':
+        for side in sides:   # arm follows the tracked wrist instead of the controller grip
+            parameters.append({f'controller_cartesian.arm_{side}.controller_frame_name': f'{side}_hand_odom'})
     parameters.append({'use_sim_time': LaunchConfiguration('use_sim_time')})
 
     return [Node(
@@ -89,6 +160,27 @@ def generate_launch_description():
         description='Use MoveIt Servo pose tracking instead of the plan-and-replace '
                     'moveit_arm_controller backend (device=quest && use_moveit must also be true)'
     )
+
+    declare_hand_retarget_cmd = DeclareLaunchArgument(
+        'hand_retarget',
+        default_value='none',
+        choices=['none', 'left', 'right', 'both'],
+        description='Quest hand tracking drives these hands (hand_retarget.py on <robot_name>/quest/hand/<side>/joints); '
+                    'their Joy hand mappings (grip blend, toggle, l_mcp axis) are removed'
+    )
+    declare_hand_retarget_hand_cmd = DeclareLaunchArgument(
+        'hand_retarget_hand', default_value='en02_op', choices=['en02_op', 'yubi'],
+        description='Hand mounted on the retargeted arms (config/hands/<hand>.yaml)')
+    declare_hand_retarget_mode_cmd = DeclareLaunchArgument(
+        'hand_retarget_mode', default_value='',
+        description='EN02-OP start mode: 3finger | 2finger (empty = config default)')
+    declare_arm_from_hand_cmd = DeclareLaunchArgument(
+        'arm_from_hand', default_value='false', choices=['true', 'false'],
+        description='Arms of the hand_retarget sides track <side>_hand_odom (Quest wrist TF) instead of the controller; '
+                    'still gated by the arm enable axis')
+    declare_yubi_model_cmd = DeclareLaunchArgument(
+        'yubi_model', default_value='lab', choices=['lab', 'official'],
+        description='YUBI variant when hand_retarget_hand:=yubi (open angle)')
 
     # LaunchConfiguration handles runtime values
     robot_name = LaunchConfiguration('robot_name')
@@ -149,7 +241,13 @@ def generate_launch_description():
         declare_use_sim_time_cmd,
         declare_use_moveit_cmd,
         declare_use_servo_cmd,
+        declare_hand_retarget_cmd,
+        declare_hand_retarget_hand_cmd,
+        declare_hand_retarget_mode_cmd,
+        declare_yubi_model_cmd,
+        declare_arm_from_hand_cmd,
         OpaqueFunction(function=_make_teleop_node),
+        OpaqueFunction(function=_make_hand_retarget),
         arm_backend_plan_launch,
         arm_backend_servo_launch,
         controller_input_launch
