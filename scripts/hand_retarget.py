@@ -10,11 +10,14 @@ Publishes   <command_topic> (trajectory_msgs/JointTrajectory): finger targets fo
             of the floating mount.
             ~/wrist_pose (geometry_msgs/PoseStamped): hand mount target in the input frame
             (anchor not applied).
+            ~/status (std_msgs/String, JSON, on change and at status_hz): side, hand, backend,
+            mode, state = waiting (no hand yet) | tracked | lost (holding the last command).
 Backends (param backend): rules (hand_retarget_core, angle / pinch maps) | dex
 (hand_retarget_dex, DexPilot; multi-finger hands only, others fall back to rules).
 Holds the last command while tracking is lost (no message for timeout_s or an untracked message).
 """
 
+import json
 import math
 import os
 import time
@@ -116,6 +119,10 @@ class HandRetargetNode(Node):
             PoseArray, p('input_topic', f'quest/hand/{side}/joints').value, self.on_hand, 10
         )
         self.create_subscription(String, '~/mode', self.on_mode, 10)
+        self.status_pub = self.create_publisher(String, '~/status', 10)
+        self.info = {'side': side, 'hand': hand, 'backend': backend}
+        self.state, self.sent = 'waiting', None
+        self.create_timer(1.0 / p('status_hz', 2.0).value, lambda: self.publish_status(True))
         self.latest, self.stamp = None, 0.0
         self.tracking = False
         self.create_timer(1.0 / p('rate_hz', 30.0).value, self.tick)
@@ -127,6 +134,7 @@ class HandRetargetNode(Node):
         try:
             self.retarget.set_mode(msg.data)
             self.get_logger().info(f'mode {msg.data}')
+            self.publish_status()
         except ValueError as e:
             self.get_logger().warn(str(e))
 
@@ -143,6 +151,8 @@ class HandRetargetNode(Node):
                 'tracking' if fresh else 'tracking lost: holding the last command'
             )
             self.tracking = fresh
+            self.state = 'tracked' if fresh else 'lost'
+            self.publish_status()
             if not fresh:
                 self.filter.reset()
                 self.float_filter.reset()
@@ -183,6 +193,13 @@ class HandRetargetNode(Node):
             j = floating_joints(self.anchor @ target, self.last_float)
             self.last_float = list(self.float_filter(j))
             self.float_pub.publish(Float64MultiArray(data=[float(v) for v in self.last_float]))
+
+
+    def publish_status(self, heartbeat=False):
+        status = {**self.info, 'mode': self.retarget.mode or '', 'state': self.state}
+        if heartbeat or status != self.sent:
+            self.sent = status
+            self.status_pub.publish(String(data=json.dumps(status)))
 
 
 def main():
