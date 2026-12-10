@@ -1,4 +1,5 @@
 """hand_retarget_core without ROS: EN02-OP / YUBI mappings, modes, floating mount angles."""
+
 import math
 import os
 import sys
@@ -9,8 +10,16 @@ import yaml
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..', 'scripts'))
-from hand_retarget_core import (THUMB, INDEX, HandRetargeter, floating_joints, human_features,  # noqa: E402
-                                intrinsic_xyz_matrix, synthetic_hand, transform)
+from hand_retarget_core import (  # noqa: E402, I100
+    floating_joints,
+    HandRetargeter,
+    human_features,
+    INDEX,
+    intrinsic_xyz_matrix,
+    synthetic_hand,
+    THUMB,
+    transform,
+)
 
 
 def cfg(hand):
@@ -29,7 +38,9 @@ def test_en02_open_and_fist_hit_the_srdf_states(side, grip, key):
     r = HandRetargeter(c, side)
     names, q, _ = r(synthetic_hand(grip, side))
     got = dict(zip(names, q))
-    assert got[f'hand_{side}_finger_l_mcp_joint'] == pytest.approx(per_side(c['modes']['3finger']['finger_l_mcp_joint'], side))
+    assert got[f'hand_{side}_finger_l_mcp_joint'] == pytest.approx(
+        per_side(c['modes']['3finger']['finger_l_mcp_joint'], side)
+    )
     for j, spec in c['joints'].items():
         assert got[f'hand_{side}_{j}'] == pytest.approx(per_side(spec[key], side), abs=1e-6), j
 
@@ -53,7 +64,9 @@ def test_en02_mode_switch_moves_only_the_switching_gear():
         r.set_mode('4finger')
 
 
-@pytest.mark.parametrize('dist,expected', [(0.10, 0.94), (0.085, 0.94), (0.05, 0.94 * 0.5), (0.01, 0.0)])
+@pytest.mark.parametrize(
+    'dist,expected', [(0.10, 0.94), (0.085, 0.94), (0.05, 0.94 * 0.5), (0.01, 0.0)]
+)
 def test_yubi_pinch_distance_maps_linearly(dist, expected):
     p = np.zeros((26, 3))
     p[THUMB[3]] = [0.1, 0.0, 0.0]
@@ -66,7 +79,9 @@ def test_yubi_pinch_distance_maps_linearly(dist, expected):
 def test_yubi_open_override_for_the_official_build():
     p = np.zeros((26, 3))
     p[INDEX[4]] = [0.0, 0.2, 0.0]
-    _, q, _ = HandRetargeter(cfg('yubi'), 'left', overrides={'right_finger_joint': {'open': 0.7854}})(p)
+    _, q, _ = HandRetargeter(
+        cfg('yubi'), 'left', overrides={'right_finger_joint': {'open': 0.7854}}
+    )(p)
     assert q[0] == pytest.approx(0.7854)
 
 

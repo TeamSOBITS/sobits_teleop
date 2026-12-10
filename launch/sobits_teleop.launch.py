@@ -73,6 +73,7 @@ def _make_hand_retarget(context, *args, **kwargs):
             'hand': hand,
             'side': side,
             'mode': mode,
+            'backend': LaunchConfiguration('hand_retarget_backend').perform(context),
             'yubi_variant': LaunchConfiguration('yubi_model').perform(context),
             'floating': False,
             'use_sim_time': LaunchConfiguration('use_sim_time'),
@@ -174,6 +175,9 @@ def generate_launch_description():
     declare_hand_retarget_mode_cmd = DeclareLaunchArgument(
         'hand_retarget_mode', default_value='',
         description='EN02-OP start mode: 3finger | 2finger (empty = config default)')
+    declare_hand_retarget_backend_cmd = DeclareLaunchArgument(
+        'hand_retarget_backend', default_value='rules', choices=['rules', 'dex'],
+        description='hand_retarget backend: rules (angle / pinch maps) | dex (dex-retargeting DexPilot; EN02-OP only)')
     declare_arm_from_hand_cmd = DeclareLaunchArgument(
         'arm_from_hand', default_value='false', choices=['true', 'false'],
         description='Arms of the hand_retarget sides track <side>_hand_odom (Quest wrist TF) instead of the controller; '
@@ -246,6 +250,7 @@ def generate_launch_description():
         declare_hand_retarget_mode_cmd,
         declare_yubi_model_cmd,
         declare_arm_from_hand_cmd,
+        declare_hand_retarget_backend_cmd,
         OpaqueFunction(function=_make_teleop_node),
         OpaqueFunction(function=_make_hand_retarget),
         arm_backend_plan_launch,

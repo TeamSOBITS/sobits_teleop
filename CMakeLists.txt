@@ -164,6 +164,7 @@ install(PROGRAMS
   scripts/tracking_test.py
   scripts/hand_retarget.py
   scripts/hand_retarget_core.py
+  scripts/hand_retarget_dex.py
   scripts/fake_quest_hand.py
   DESTINATION lib/${PROJECT_NAME}
 )
@@ -193,6 +194,7 @@ if(BUILD_TESTING)
   find_package(ament_cmake_pytest REQUIRED)
   ament_add_pytest_test(test_robot_descriptor_params test/test_robot_descriptor_params.py)
   ament_add_pytest_test(test_hand_retarget test/test_hand_retarget.py)
+  ament_add_pytest_test(test_hand_retarget_dex test/test_hand_retarget_dex.py TIMEOUT 300)
 
   find_package(launch_testing_ament_cmake REQUIRED)
   add_launch_test(test/test_node_startup.py)
