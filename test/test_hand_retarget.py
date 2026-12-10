@@ -16,6 +16,7 @@ from hand_retarget_core import (  # noqa: E402, I100
     human_features,
     INDEX,
     intrinsic_xyz_matrix,
+    rpy_to_matrix,
     synthetic_hand,
     THUMB,
     transform,
@@ -126,13 +127,13 @@ def test_en02_trigger_grip_ends_match_the_fist_and_open_maps(side):
     assert abs(q2[0]) == pytest.approx(1.5707)
 
 
-def test_en02_op_floating_mount_closes_along_the_fingers():
+def test_en02_op_floating_mount_closes_along_the_fingers_thumb_toward_the_palm():
     align = cfg('en02_op')['floating_mount_rpy']
     for side, sy in (('right', 1.0), ('left', -1.0)):
-        r = intrinsic_xyz_matrix(*align[side])   # roll 0, pitch 0: the yaw rotation alone
-        # closing direction (-y right, +y left, mount frame) -> along the fingers; thumb (+x) -> thumb side
+        r = rpy_to_matrix(*align[side])   # as hand_retarget builds it
+        # closing direction (-y right, +y left, mount frame) -> along the fingers; thumb c (+x) -> palm (-z)
         assert np.allclose(r @ [0.0, -sy, 0.0], [1.0, 0.0, 0.0], atol=1e-4)
-        assert np.allclose(r @ [1.0, 0.0, 0.0], [0.0, sy, 0.0], atol=1e-4)
+        assert np.allclose(r @ [1.0, 0.0, 0.0], [0.0, 0.0, -1.0], atol=1e-4)
 
 
 def test_yubi_floating_mount_upright_with_the_palms_facing():
@@ -147,7 +148,7 @@ def test_en02_op_floating_mount_puts_the_fist_on_the_pinch_point():
     for side, sy in (('right', 1.0), ('left', -1.0)):
         # meeting point of the EN02-OP fist tips in its mount frame (URDF FK): 121 mm toward -y (right)
         meet = np.array([-0.0068, -0.1215 * sy, 0.0])
-        r = intrinsic_xyz_matrix(*c['floating_mount_rpy'][side])
+        r = rpy_to_matrix(*c['floating_mount_rpy'][side])
         in_wrist = np.array(c['floating_mount_xyz'][side]) + r @ meet
         h = synthetic_hand(1.0, side)
         assert np.linalg.norm(in_wrist - (h[THUMB[-1]] + h[INDEX[-1]]) / 2) < 0.006

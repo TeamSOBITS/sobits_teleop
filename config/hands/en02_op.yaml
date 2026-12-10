@@ -3,12 +3,12 @@
 # range: human flexion [deg] mapped to closure 0..1; tune per operator. Thumb -> c, index -> l, middle -> r.
 joint_prefix: "hand_{side}_"
 # Floating mount (no robot): mount frame in the operator's wrist frame (x along the fingers, z out of the back of the
-# hand). EN02-OP closes toward -y (right) / +y (left) with the thumb (c) on +x: it closes along the fingers, thumb on
-# the thumb side.
-floating_mount_rpy: {right: [0.0, 0.0, 1.5708], left: [0.0, 0.0, -1.5708]}
+# hand; fixed-axis rpy as URDF). EN02-OP closes toward -y (right) / +y (left), thumb (c) on +x: it closes along the
+# fingers with c toward the palm, so with the palms facing each other the thumbs point inward, l/r on the outside.
+floating_mount_rpy: {right: [-1.5708, 1.5708, 0.0], left: [1.5708, 1.5708, 0.0]}
 # Mount origin in the wrist frame [m]: where the three tips meet (fist) lands on the thumb-index pinch point of the
-# synthetic hand (81 mm back, 40 mm to the thumb side, 26 mm to the palm); research 2026-12-10 en02_vs_hand.
-floating_mount_xyz: {right: [-0.0808, 0.0403, -0.026], left: [-0.0808, -0.0403, -0.026]}
+# synthetic hand (81 mm back, 34 mm to the thumb side, 33 mm to the palm); research 2026-12-10 en02_vs_hand.
+floating_mount_xyz: {right: [-0.0808, 0.0336, -0.0328], left: [-0.0808, -0.0336, -0.0328]}
 # l_mcp turns the switching gear (r_mcp mimics it): held per mode, not retargeted. First mode = default.
 modes:
   3finger:
