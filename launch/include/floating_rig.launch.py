@@ -278,6 +278,8 @@ def launch_setup(context):
                     'robot_name': NS,
                     'use_sim_time': str(sim).lower(),
                     'record_directory': a['record_directory'],
+                    # the descriptor's hand groups follow the end effector; one recording folder per end effector
+                    'descriptor_args': f'hand={hand} variant={variant}' if hand == 'yubi' else f'hand={hand}',
                 }.items(),
             ),
             # The app's Record / Save / Discard buttons (hand tracking has no controller buttons)
