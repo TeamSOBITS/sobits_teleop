@@ -395,6 +395,26 @@ ros2 launch sobits_teleop sobits_teleop.launch.py \
   device:=keyboard
 ```
 
+#### Floating grippers in simulation (`yubi_floating`)
+
+Data collection without a robot: YUBI or EN02-OP grippers and a head camera that follow the Quest. The world runs
+first; teleop spawns the rig into it and removes it on exit.
+
+```sh
+# 1. the world (gz | mujoco | isaac; isaac: start urdf2usd_ros/scripts/isaac_sim.sh on the host first)
+ros2 launch sobits_sim_worlds sim_world.launch.py simulator:=mujoco world:=rcw2026_arena
+# 2. the rig at the round table, the Quest endpoint, retargeting and head follow
+ros2 launch sobits_teleop sobits_teleop.launch.py robot_name:=yubi_floating simulator:=mujoco \
+  hand_retarget_hand:=en02_op hand_retarget:=both floating_input:=hand record:=true \
+  robot_coords_x:=1.986 robot_coords_y:=-3.659 robot_coords_Y:=0.7854
+```
+
+`robot_name:=yubi_floating` sets `device:=quest` and the sim clock, and skips the `sobits_teleop` node (the
+grippers follow the controllers or hands through `hand_retarget`). `simulator:=mock` needs no world. The other
+`yubi_floating` options (`floating_input`, `hand_roll`, `stereo`, `record`, `task`, ...) are listed by
+`--show-args`; details in `launch/include/floating_rig.launch.py`. MuJoCo needs the mujoco_ros2_control fork with
+`mujoco_sim_server`. In Isaac Sim, stopping teleop reloads the world (the runner cannot spawn a deleted robot again).
+
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 ---

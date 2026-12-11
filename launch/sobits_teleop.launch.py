@@ -1,3 +1,4 @@
+import importlib.util
 import os
 import sys
 import tempfile
@@ -6,7 +7,7 @@ import yaml
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
-from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
+from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction, SetLaunchConfiguration
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import (
@@ -16,6 +17,28 @@ from launch_ros.actions import Node
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'include'))
 import robot_descriptor_params as rdp  # noqa: E402
+
+FLOATING = 'yubi_floating'  # robot_name of the floating rig (include/floating_rig.launch.py)
+FLOATING_LAUNCH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'include', 'floating_rig.launch.py')
+_spec = importlib.util.spec_from_file_location('floating_rig', FLOATING_LAUNCH)
+floating_rig = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(floating_rig)
+
+
+def _floating(context):
+    return LaunchConfiguration('robot_name').perform(context) == FLOATING
+
+
+def _floating_setup(context, *args, **kwargs):
+    """yubi_floating: Quest input on the sim clock; the rig, its retargeting and head follow come from the include."""
+    if not _floating(context):
+        return []
+    sim = LaunchConfiguration('simulator').perform(context) != 'mock'
+    return [
+        SetLaunchConfiguration('device', 'quest'),
+        SetLaunchConfiguration('use_sim_time', str(sim).lower()),
+        IncludeLaunchDescription(PythonLaunchDescriptionSource(FLOATING_LAUNCH)),
+    ]
 
 
 def _retarget_sides(context):
@@ -60,6 +83,8 @@ def _drop_joy_hand(device_yaml, sides):
 
 
 def _make_hand_retarget(context, *args, **kwargs):
+    if _floating(context):
+        return []  # floating_rig runs its own (floating mounts)
     robot_name = LaunchConfiguration('robot_name').perform(context)
     hand = LaunchConfiguration('hand_retarget_hand').perform(context)
     mode = LaunchConfiguration('hand_retarget_mode').perform(context)
@@ -82,6 +107,8 @@ def _make_hand_retarget(context, *args, **kwargs):
 
 
 def _make_teleop_node(context, *args, **kwargs):
+    if _floating(context):
+        return []  # no robot: hand_retarget and head_follow drive the rig
     pkg_name = 'sobits_teleop'
     robot_name = LaunchConfiguration('robot_name').perform(context)
     device = LaunchConfiguration('device').perform(context)
@@ -123,7 +150,8 @@ def generate_launch_description():
     declare_robot_name_cmd = DeclareLaunchArgument(
         'robot_name',
         default_value='sobit_home',
-        description='Robot name used to select configuration file'
+        description='Robot name used to select configuration file; yubi_floating: floating grippers spawned into '
+                    'a running simulator for data collection (include/floating_rig.launch.py)'
     )
     declare_device_cmd = DeclareLaunchArgument(
         'device',
@@ -251,6 +279,9 @@ def generate_launch_description():
         declare_yubi_model_cmd,
         declare_arm_from_hand_cmd,
         declare_hand_retarget_backend_cmd,
+        *[DeclareLaunchArgument(n, default_value=d, description=t) for n, d, t in floating_rig.ARGS],
+        # Before controller_input: floating mode sets device and use_sim_time
+        OpaqueFunction(function=_floating_setup),
         OpaqueFunction(function=_make_teleop_node),
         OpaqueFunction(function=_make_hand_retarget),
         arm_backend_plan_launch,
