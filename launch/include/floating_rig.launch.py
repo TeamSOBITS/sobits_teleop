@@ -150,7 +150,7 @@ def launch_setup(context):
             spawn = ['--uri', robot_xml, '--pose', *pose, '--namespace', f'/{NS}',
                      '--param', f'mujoco_plugins.cameras.{NS}/head_camera.frame_name:={HEAD_FRAME}']
         actions.append(Node(
-            package='sobits_teleop',
+            package='sobits_sim_worlds',
             executable='sim_entity.py',
             name=f'sim_entity_{NS}',
             output='screen',

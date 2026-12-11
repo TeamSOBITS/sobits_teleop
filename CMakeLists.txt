@@ -168,7 +168,6 @@ install(PROGRAMS
   scripts/hand_retarget_core.py
   scripts/hand_retarget_dex.py
   scripts/fake_quest_hand.py
-  scripts/sim_entity.py
   DESTINATION lib/${PROJECT_NAME}
 )
 if(BUILD_TESTING)
