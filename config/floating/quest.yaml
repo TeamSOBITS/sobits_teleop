@@ -1,0 +1,101 @@
+# Floating rigs (robot_name:=<hand>_floating), controller input: the hand part of config/sobit_home/quest.yaml.
+# Same buttons as on SOBIT HOME; the hand presets come from config/hands/<hand>.yaml (hand_config.fit_device).
+/**:
+  ros__parameters:
+    controllers_name:
+    - controller_poses
+    - controller_joints
+    controller_poses:
+      time_from_start: 3.0
+      poses:
+        poses_name:
+        - initial_pose
+        - hand_right_open
+        - hand_right_close
+        - hand_left_open
+        - hand_left_close
+        initial_pose:
+          button: 0
+          groups_name:
+          - hand_left
+          - hand_right
+        hand_right_open:
+          button: -1
+          groups_name:
+          - hand_right
+        hand_right_close:
+          button: -1
+          groups_name:
+          - hand_right
+        hand_left_open:
+          button: -1
+          groups_name:
+          - hand_left
+        hand_left_close:
+          button: -1
+          groups_name:
+          - hand_left
+      blends:
+        blends_name:
+        - hand_right_grip
+        - hand_left_grip
+        hand_right_grip:
+          from: hand_right_open
+          to: hand_right_close
+          enable_axis: 6
+          enable_button: -1
+          axis: 4
+          axis_sign: -1
+          dominant_over: 5
+          to_button: -1
+          from_button: -1
+          speed: 0.6
+        hand_left_grip:
+          from: hand_left_open
+          to: hand_left_close
+          enable_axis: 2
+          enable_button: -1
+          axis: 0
+          axis_sign: 1
+          dominant_over: 1
+          to_button: -1
+          from_button: -1
+          speed: 0.6
+      cycles:
+        cycles_name:
+        - hand_right_toggle
+        - hand_left_toggle
+        hand_right_toggle:
+          button: 6
+          poses:
+          - hand_right_open
+          - hand_right_close
+        hand_left_toggle:
+          button: 2
+          poses:
+          - hand_left_open
+          - hand_left_close
+    controller_joints:
+      groups_name:
+      - hand_right
+      - hand_left
+      hand_right:
+        joints_name:
+        - hand_right_finger_l_mcp_joint
+        hand_right_finger_l_mcp_joint:
+          enable_axis: 6
+          axis: 5
+          axis_sign: -1
+          dominant_over: 4
+          speed: 0.6
+          fast_speed: 0.6
+      hand_left:
+        joints_name:
+        - hand_left_finger_l_mcp_joint
+        hand_left_finger_l_mcp_joint:
+          enable_axis: 2
+          axis: 1
+          axis_sign: 1
+          dominant_over: 0
+          speed: 0.6
+          fast_speed: 0.6

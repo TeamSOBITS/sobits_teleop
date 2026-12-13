@@ -6,8 +6,8 @@ Subscribes  <input_topic> (geometry_msgs/PoseArray): 26 XR Hands joint poses of 
             ~/mode (std_msgs/String): EN02-OP 3finger | 2finger.
             ~/input and <input_select_topic> (std_msgs/String): hand | controller (Quest menu).
             input:=controller: /tf <base_frame> -> <controller_frame> (the Quest controller pose)
-            and <joy_topic> axis <trigger_axis> (0 open .. 1 closed) instead of the hand joints.
-Publishes   <command_topic> (trajectory_msgs/JointTrajectory): finger targets for
+            moves the hand; the fingers are left to sobits_teleop's Joy mapping (as on SOBIT HOME).
+Publishes   <command_topic> (trajectory_msgs/JointTrajectory, hand input only): finger targets for
             hand_<side>_position_controller.
             <pose_topic> (geometry_msgs/PoseStamped, floating:=true, pose_topic set): the
             hand root's pose target in base_frame (<hand>_floating rigs: the simulator's pose drive), else
@@ -16,7 +16,7 @@ Publishes   <command_topic> (trajectory_msgs/JointTrajectory): finger targets fo
             ~/wrist_pose (geometry_msgs/PoseStamped): hand mount target in the input frame
             (anchor not applied).
             ~/status (std_msgs/String, JSON, on change and at status_hz): side, hand, backend,
-            mode, input, state = waiting (no hand yet) | tracked | lost (holding the last command).
+            mode (hand input only), input, state = waiting (no hand yet) | tracked | lost (holding the last command).
 Backends (param backend): rules (hand_retarget_core, angle / pinch maps) | dex
 (hand_retarget_dex, DexPilot; multi-finger hands only, others fall back to rules).
 Holds the last command while tracking is lost (no message for timeout_s or an untracked message).
@@ -45,7 +45,6 @@ from hand_retarget_core import (
 import numpy as np
 import rclpy
 from rclpy.node import Node
-from sensor_msgs.msg import Joy
 from std_msgs.msg import Float64MultiArray, String
 from tf2_msgs.msg import TFMessage
 from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
@@ -81,8 +80,6 @@ class HandRetargetNode(Node):
         overrides = (rules_cfg.get('variants') or {}).get(p('variant', 'lab').value) or {}
         if backend != 'dex':
             self.retarget = HandRetargeter(cfg, side, mode, overrides)
-        # Controller input: the trigger drives every joint between open and close (rules table).
-        self.grip_map = HandRetargeter(rules_cfg, side, mode, overrides)
         self.filter = LowPass(p('alpha', 0.5).value)
         self.timeout = p('timeout_s', 0.3).value
         self.dt = p('time_from_start_s', 0.1).value
@@ -112,8 +109,7 @@ class HandRetargetNode(Node):
             p('controller_offset_xyz', [0.0, 0.0, 0.0]).value,
             rpy_to_matrix(*p('controller_offset_rpy', [0.0, 0.0, 0.0]).value),
         )
-        self.trigger_axis = p('trigger_axis', 2 if side == 'left' else 6).value
-        self.controller, self.controller_stamp, self.trigger = None, 0.0, 0.0
+        self.controller, self.controller_stamp = None, 0.0
 
         self.cmd_pub = self.create_publisher(
             JointTrajectory,
@@ -136,7 +132,6 @@ class HandRetargetNode(Node):
             String, p('input_select_topic', 'quest/teleop_input').value, self.on_input, 10
         )
         self.create_subscription(TFMessage, '/tf', self.on_tf, 100)
-        self.create_subscription(Joy, p('joy_topic', 'joy').value, self.on_joy, 10)
         self.status_pub = self.create_publisher(String, '~/status', 10)
         self.info = {'side': side, 'hand': hand, 'backend': backend}
         if self.input not in ('hand', 'controller'):
@@ -169,14 +164,9 @@ class HandRetargetNode(Node):
                 self.controller = transform([r.x, r.y, r.z], quat_to_matrix([q.x, q.y, q.z, q.w]))
                 self.controller_stamp = time.monotonic()
 
-    def on_joy(self, msg):
-        if len(msg.axes) > self.trigger_axis:
-            self.trigger = float(msg.axes[self.trigger_axis])
-
     def on_mode(self, msg):
         try:
             self.retarget.set_mode(msg.data)
-            self.grip_map.set_mode(msg.data)
             self.get_logger().info(f'mode {msg.data}')
             self.publish_status()
         except ValueError as e:
@@ -207,8 +197,7 @@ class HandRetargetNode(Node):
                 self.pose_filter.reset()
         if not fresh:
             return
-        if self.input == 'controller':
-            names, q = self.grip_map.grip(self.trigger)
+        if self.input == 'controller':   # fingers: sobits_teleop (Joy), not retargeted
             target, frame = self.controller @ self.controller_offset, self.base_frame
         else:
             msg = self.latest
@@ -220,15 +209,15 @@ class HandRetargetNode(Node):
                 [w.position.x, w.position.y, w.position.z], quat_to_matrix([o.x, o.y, o.z, o.w])
             )
             target, frame = wrist @ self.offset, msg.header.frame_id
-        q = self.filter(q)
-        traj = JointTrajectory(joint_names=names)
-        traj.points = [
-            JointTrajectoryPoint(
-                positions=[float(v) for v in q],
-                time_from_start=Duration(sec=int(self.dt), nanosec=int(self.dt % 1 * 1e9)),
-            )
-        ]
-        self.cmd_pub.publish(traj)
+            q = self.filter(q)
+            traj = JointTrajectory(joint_names=names)
+            traj.points = [
+                JointTrajectoryPoint(
+                    positions=[float(v) for v in q],
+                    time_from_start=Duration(sec=int(self.dt), nanosec=int(self.dt % 1 * 1e9)),
+                )
+            ]
+            self.cmd_pub.publish(traj)
 
         out = PoseStamped()
         out.header.frame_id = frame
@@ -254,7 +243,7 @@ class HandRetargetNode(Node):
     def publish_status(self, heartbeat=False):
         status = {
             **self.info,
-            'mode': self.retarget.mode or '',
+            'mode': (self.retarget.mode or '') if self.input == 'hand' else '',   # controller: Joy presets
             'input': self.input,
             'state': self.state,
         }

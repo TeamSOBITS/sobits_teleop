@@ -413,8 +413,9 @@ ros2 launch sobits_teleop sobits_teleop.launch.py robot_name:=en02_op_floating u
 ```
 
 YUBI: `yubi_description` and `robot_name:=yubi_floating` with `hand_*_type:=yubi` (and `yubi_model`). `robot_name:=<hand>_floating`
-sets `device:=quest` and skips the `sobits_teleop` node (the hands follow the controllers or the tracked hands through
-`hand_retarget`, the head camera follows the headset). Give the rig and teleop the same hands (`hand_left_type` /
+sets `device:=quest`; the hands follow the controllers or the tracked hands through `hand_retarget` and the head
+camera follows the headset. With the controllers the fingers use SOBIT HOME's buttons (the `sobits_teleop` node with
+`config/floating/quest.yaml`, the hand part of `config/sobit_home/quest.yaml`); tracked hands are retargeted. Give the rig and teleop the same hands (`hand_left_type` /
 `hand_right_type`, one may be `none`). The rig's options are listed by its `--show-args`, teleop's (`floating_input`,
 `hand_roll`, `record`, `task`) in `launch/include/floating_teleop.launch.py`. Without a simulator: `simulator:=mock`
 (mock hardware).

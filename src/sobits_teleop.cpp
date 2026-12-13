@@ -423,8 +423,10 @@ void SOBITSTeleop::load_parameters()
   mark_visited("robot_topic_name.joint_trajectory_topic");
 
   get_param("robot_topic_name.cmd_vel_topic", cvm_.topic);
-  cmd_vel_pub_ = this->create_publisher<geometry_msgs::msg::Twist>(
-    cvm_.topic, 10);
+  if (!cvm_.topic.empty()) {  // no base (floating rigs): no cmd_vel
+    cmd_vel_pub_ = this->create_publisher<geometry_msgs::msg::Twist>(
+      cvm_.topic, 10);
+  }
 
   // Load joint parameters
   if (controller_enabled("controller_joints") &&
@@ -1220,7 +1222,7 @@ void SOBITSTeleop::process_pose_cycles()
 void SOBITSTeleop::process_cmd_vel()
 {
   // Skip entirely if cmd_vel isn't configured — avoids flooding zero twists.
-  if (cvm_.button >= 0 || cvm_.axis >= 0) {
+  if (cmd_vel_pub_ && (cvm_.button >= 0 || cvm_.axis >= 0)) {
     geometry_msgs::msg::Twist twist;
     geometry_msgs::msg::Twist stop;
 

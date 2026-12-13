@@ -1,0 +1,3 @@
+/**:
+  ros__parameters:
+    teleop_rate_hz: 100.0

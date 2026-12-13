@@ -9,8 +9,9 @@ sim_minimal.launch.py; each hand root and the head camera follow pose targets th
 
 Everything runs in the namespace robot_name (the Quest app profile of the same namespace):
 - hand_retarget per side (hand_retarget: left | right | both; none counts as both, as the rig's sides:=both):
-  controller pose + trigger (floating_input:=controller) or the tracked hand (floating_input:=hand); the app switches
-  the input at run time.
+  the controller pose (floating_input:=controller) or the tracked hand with its fingers (floating_input:=hand);
+  the app switches the input at run time. With the controller the fingers follow SOBIT HOME's buttons
+  (sobits_teleop node, config/floating/quest.yaml: trigger + stick grip blend, toggle, mode gear, initial pose).
 - head_follow: headset pose -> the head camera (head_camera/pose_target).
 - the recorder (sobits_vla_rosbag_collection robot_name:=<hand>_floating, the hand's collection config) with
   record:=true, and quest_record_bridge
@@ -30,8 +31,8 @@ SUFFIX = '_floating'  # robot_name = <hand>_floating
 
 # (name, default, description): declared by sobits_teleop.launch.py
 ARGS = [
-    ('floating_input', 'controller', 'floating rigs: controller (pose + trigger) | hand (hand tracking); the app '
-                                     'switches at run time'),
+    ('floating_input', 'controller', "floating rigs: controller (pose; fingers by SOBIT HOME's buttons) | hand "
+                                     '(hand tracking); the app switches at run time'),
     ('hand_roll', '0', 'floating rigs, hand input: extra gripper roll about the finger axis [deg], left +, right -'),
     ('record', 'false', 'floating rigs: start the sobits_vla recorder'),
     ('record_directory', '', 'floating rigs: recorder output (empty: its default)'),

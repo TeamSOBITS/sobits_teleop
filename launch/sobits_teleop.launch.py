@@ -75,16 +75,17 @@ def _make_hand_retarget(context, *args, **kwargs):
 
 
 def _make_teleop_node(context, *args, **kwargs):
-    if _floating(context):
-        return []  # no robot: hand_retarget and head_follow drive the rig
     pkg_name = 'sobits_teleop'
     robot_name = LaunchConfiguration('robot_name').perform(context)
     device = LaunchConfiguration('device').perform(context)
-    cfg_dir = os.path.join(get_package_share_directory(pkg_name), 'config', robot_name)
+    # floating rigs: the hand part of SOBIT HOME's mapping (controller input); hand_retarget moves the hands
+    floating = _floating(context)
+    cfg_dir = os.path.join(get_package_share_directory(pkg_name), 'config',
+                           'floating' if floating else robot_name)
     common_yaml = os.path.join(cfg_dir, 'common.yaml')
     device_yaml = os.path.join(cfg_dir, f'{device}.yaml')
 
-    sides = _retarget_sides(context)
+    sides = [] if floating else _retarget_sides(context)
     hands = _hands(context)
     variant = LaunchConfiguration('yubi_model').perform(context)
     desc = rdp.try_load(robot_name, args={**{f'hand_{s}_type': h for s, h in hands.items()}, 'yubi_model': variant})
