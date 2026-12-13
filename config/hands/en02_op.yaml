@@ -23,3 +23,28 @@ joints:
   finger_l_dip_joint: {source: index_pip,  range: [5.0, 90.0], open: 0.5235, close: -0.7853}
   finger_r_pip_joint: {source: middle_mcp, range: [5.0, 70.0], open: -1.5707, close: 0.0}
   finger_r_dip_joint: {source: middle_pip, range: [5.0, 90.0], open: -0.5235, close: 0.7853}
+# Controller presets (sobits_teleop Joy poses initial_pose / hand_<side>_open / hand_<side>_close; the device yaml
+# binds the buttons): positions per joint, without joint_prefix. In 2-finger mode (l_mcp).
+poses:
+  initial:
+    finger_c_mcp_joint: {left: -1.57, right: 1.57}
+    finger_c_ip_joint: 0.0
+    finger_l_mcp_joint: {left: -1.5707, right: 1.57}
+    finger_l_pip_joint: 1.57
+    finger_l_dip_joint: 0.0
+    finger_r_pip_joint: -1.57
+    finger_r_dip_joint: 0.0
+  open:
+    finger_l_pip_joint: 1.571
+    finger_l_dip_joint: 0.0
+    finger_r_pip_joint: -1.571
+    finger_r_dip_joint: 0.0
+    finger_c_mcp_joint: {left: -1.571, right: 1.571}
+    finger_c_ip_joint: 0.0
+  close:
+    finger_l_pip_joint: -0.5
+    finger_l_dip_joint: -1.571
+    finger_r_pip_joint: 0.5
+    finger_r_dip_joint: 1.571
+    finger_c_mcp_joint: {left: 0.5, right: -0.5}
+    finger_c_ip_joint: {left: 1.571, right: -1.571}

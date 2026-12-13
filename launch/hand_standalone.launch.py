@@ -174,7 +174,7 @@ def launch_setup(context):
                     {
                         'hand': a['hand'],
                         'side': a['side'],
-                        'yubi_variant': a['variant'],
+                        'variant': a['variant'],
                         'backend': a['backend'],
                         'floating': a['mount'] == 'floating',
                         'wrist_offset_rpy': [roll if a['side'] == 'left' else -roll, 0.0, 0.0],

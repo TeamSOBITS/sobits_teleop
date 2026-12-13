@@ -3,7 +3,8 @@ runs like any robot, from yubi_floating_description's sim_minimal.launch.py (sim
 
   ros2 launch yubi_floating_description sim_minimal.launch.py simulator:=mujoco world_model:=rcw2026_arena \\
       hand:=en02_op robot_coords_x:=1.986 robot_coords_y:=-3.659 robot_coords_Y:=0.7854
-  ros2 launch sobits_teleop sobits_teleop.launch.py robot_name:=yubi_floating hand_retarget_hand:=en02_op \\
+  ros2 launch sobits_teleop sobits_teleop.launch.py robot_name:=yubi_floating hand_left_type:=en02_op \\
+      hand_right_type:=en02_op \\
       use_sim_time:=true
 
 Everything runs in the namespace yubi_floating (the Quest app profile of the same name):
@@ -41,7 +42,11 @@ def launch_setup(context):
     a = dict(context.launch_configurations)
     sides = {'none': ['left', 'right'], 'both': ['left', 'right'], 'left': ['left'], 'right': ['right']}[
         a['hand_retarget']]
-    hand, variant = a['hand_retarget_hand'], a['yubi_model']
+    variant = a['yubi_model']
+    hand = a['hand_left_type']
+    if a['hand_right_type'] != hand or hand == 'none':  # the rig's single hand argument
+        raise RuntimeError('yubi_floating: the rig carries one hand on both sides (hand_left_type = hand_right_type, '
+                           f"not none); got {hand} / {a['hand_right_type']}")
     sim = a['use_sim_time'] == 'true'
     roll = math.radians(float(a['hand_roll']))
     actions = [
@@ -54,7 +59,7 @@ def launch_setup(context):
             parameters=[{
                 'hand': hand,
                 'side': s,
-                'yubi_variant': variant,
+                'variant': variant,
                 'floating': True,
                 'input': a['floating_input'],
                 'backend': a['hand_retarget_backend'],

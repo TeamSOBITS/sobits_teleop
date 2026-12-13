@@ -47,9 +47,6 @@ from tf2_msgs.msg import TFMessage
 from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 import yaml
 
-YUBI_OPEN = {'default': 0.94, 'lab': 0.94, 'official': 0.7854}
-
-
 def matrix_to_quat(r):
     """3x3 -> (x, y, z, w)."""
     w = math.sqrt(max(0.0, 1.0 + r[0, 0] + r[1, 1] + r[2, 2])) / 2.0
@@ -88,14 +85,13 @@ class HandRetargetNode(Node):
             from hand_retarget_dex import DexRetargeter
 
             self.retarget = DexRetargeter(cfg, side, mode)
-        overrides = {}
-        if hand == 'yubi':
-            overrides['right_finger_joint'] = {'open': YUBI_OPEN[p('yubi_variant', 'lab').value]}
+        # The hand's build (yubi: lab | official) replaces joint values (config variants)
+        with open(os.path.join(hands_dir, f'{hand}.yaml')) as f:
+            rules_cfg = yaml.safe_load(f)
+        overrides = (rules_cfg.get('variants') or {}).get(p('variant', 'lab').value) or {}
         if backend != 'dex':
             self.retarget = HandRetargeter(cfg, side, mode, overrides)
         # Controller input: the trigger drives every joint between open and close (rules table).
-        with open(os.path.join(hands_dir, f'{hand}.yaml')) as f:
-            rules_cfg = yaml.safe_load(f)
         self.grip_map = HandRetargeter(rules_cfg, side, mode, overrides)
         self.filter = LowPass(p('alpha', 0.5).value)
         self.timeout = p('timeout_s', 0.3).value

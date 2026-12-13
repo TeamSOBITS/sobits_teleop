@@ -348,6 +348,8 @@ All options are passed as CLI arguments — no need to edit the launch file.
 | `use_moveit` | `false` | Launch an arm-tracking backend (Quest only) |
 | `use_servo` | `false` | Pick the MoveIt Servo backend instead of plan-and-replace (requires `use_moveit:=true`) |
 | `use_sim_time` | `false` | Use simulation clock (Gazebo) |
+| `hand_left_type` / `hand_right_type` | `en02_op` | End effector per arm (`en02_op`, `yubi`, `none`), the same values as the robot launch. On a robot whose descriptor declares them (SOBIT HOME) the controller presets come from `config/hands/<hand>.yaml` (`poses`), jog mappings of joints the hand lacks are dropped, and `none` removes the side's hand mappings |
+| `yubi_model` | `lab` | YUBI build (`lab`, `official`) of a `yubi` hand (`variants` in `config/hands/yubi.yaml`) |
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -407,11 +409,11 @@ ros2 launch yubi_floating_description sim_minimal.launch.py simulator:=mujoco wo
   hand:=en02_op sides:=both robot_coords_x:=1.986 robot_coords_y:=-3.659 robot_coords_Y:=0.7854
 # 2. the Quest endpoint, retargeting, head follow and the recorder
 ros2 launch sobits_teleop sobits_teleop.launch.py robot_name:=yubi_floating use_sim_time:=true \
-  hand_retarget_hand:=en02_op hand_retarget:=both floating_input:=hand record:=true
+  hand_left_type:=en02_op hand_right_type:=en02_op hand_retarget:=both floating_input:=hand record:=true
 ```
 
 `robot_name:=yubi_floating` sets `device:=quest` and skips the `sobits_teleop` node (the grippers follow the
-controllers or hands through `hand_retarget`). Give the rig and teleop the same hand (`hand` / `hand_retarget_hand`,
+controllers or hands through `hand_retarget`). Give the rig and teleop the same hand (`hand` / `hand_left_type` = `hand_right_type`,
 `yubi_model`) and sides (`sides` / `hand_retarget`). The rig's options (`stereo`, `float_gain`, ...) are listed by its
 `--show-args`, teleop's (`floating_input`, `hand_roll`, `record`, `task`) in `launch/include/floating_teleop.launch.py`.
 Without a simulator: `ros2 launch yubi_floating_description robot.launch.py simulator:=none` (mock hardware).

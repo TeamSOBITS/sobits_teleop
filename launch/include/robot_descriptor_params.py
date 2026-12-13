@@ -3,8 +3,11 @@
 import yaml
 
 
-def try_load(robot_name, log=print):
-    """Return the robot descriptor, or None when the robot has none."""
+def try_load(robot_name, log=print, args=None):
+    """Return the robot descriptor, or None when the robot has none.
+
+    args: xacro arguments selecting the descriptor's variant entries (requires), e.g. hand_left_type.
+    """
     try:
         from sobits_robot_descriptor import DescriptorError, load
     except ImportError:
@@ -12,7 +15,7 @@ def try_load(robot_name, log=print):
             f"using YAML config for '{robot_name}'")
         return None
     try:
-        return load(robot_name)
+        return load(robot_name, args=args)
     except DescriptorError as e:
         first = str(e).splitlines()[0]
         log(f"[sobits_teleop] no robot descriptor for '{robot_name}' ({first}); "

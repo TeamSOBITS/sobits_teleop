@@ -1,9 +1,7 @@
 import importlib.util
 import os
 import sys
-import tempfile
 
-import yaml
 
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
@@ -16,6 +14,7 @@ from launch.substitutions import (
 from launch_ros.actions import Node
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'include'))
+import hand_config  # noqa: E402
 import robot_descriptor_params as rdp  # noqa: E402
 
 FLOATING = 'yubi_floating'  # robot_name of the floating rig (include/floating_teleop.launch.py)
@@ -45,47 +44,16 @@ def _retarget_sides(context):
     return {'none': [], 'left': ['left'], 'right': ['right'], 'both': ['left', 'right']}[v]
 
 
-def _drop_joy_hand(device_yaml, sides):
-    """Copy of the device YAML without the Joy hand mappings (blends, cycles, joints) of `sides`.
-
-    hand_retarget owns those hands; the pose presets (e.g. initial_pose) are kept."""
-    with open(device_yaml) as f:
-        doc = yaml.safe_load(f)
-    params = doc['/**']['ros__parameters']
-
-    def prune(block, list_key, names):
-        if not block or list_key not in block:
-            return
-        for n in names:
-            block.pop(n, None)
-        block[list_key] = [n for n in block[list_key] if n not in names]
-        if not block[list_key]:
-            del block[list_key]
-
-    poses = params.get('controller_poses', {})
-    for side in sides:
-        prune(poses.get('blends'), 'blends_name', [f'hand_{side}_grip'])
-        prune(poses.get('cycles'), 'cycles_name', [f'hand_{side}_toggle'])
-        prune(poses.get('poses'), 'poses_name', [f'hand_{side}_open', f'hand_{side}_close'])
-        prune(params.get('controller_joints'), 'groups_name', [f'hand_{side}'])
-    def drop_empty(d):  # rcl's params parser rejects empty maps ({})
-        for k in list(d):
-            if isinstance(d[k], dict):
-                drop_empty(d[k])
-                if not d[k]:
-                    del d[k]
-    drop_empty(params)
-    out = tempfile.NamedTemporaryFile('w', prefix='sobits_teleop_', suffix='.yaml', delete=False)
-    yaml.safe_dump(doc, out)
-    out.close()
-    return out.name
+def _hands(context):
+    """{side: hand} of hand_left_type / hand_right_type (the robot's own xacro arguments)."""
+    return {s: LaunchConfiguration(f'hand_{s}_type').perform(context) for s in hand_config.SIDES}
 
 
 def _make_hand_retarget(context, *args, **kwargs):
     if _floating(context):
         return []  # floating_teleop runs its own (floating mounts)
     robot_name = LaunchConfiguration('robot_name').perform(context)
-    hand = LaunchConfiguration('hand_retarget_hand').perform(context)
+    hands = _hands(context)
     mode = LaunchConfiguration('hand_retarget_mode').perform(context)
     return [Node(
         package='sobits_teleop',
@@ -94,15 +62,15 @@ def _make_hand_retarget(context, *args, **kwargs):
         output='screen',
         namespace=robot_name,
         parameters=[{
-            'hand': hand,
+            'hand': hands[side],
             'side': side,
             'mode': mode,
             'backend': LaunchConfiguration('hand_retarget_backend').perform(context),
-            'yubi_variant': LaunchConfiguration('yubi_model').perform(context),
+            'variant': LaunchConfiguration('yubi_model').perform(context),
             'floating': False,
             'use_sim_time': LaunchConfiguration('use_sim_time'),
         }],
-    ) for side in _retarget_sides(context)]
+    ) for side in _retarget_sides(context) if hands[side] != 'none']
 
 
 def _make_teleop_node(context, *args, **kwargs):
@@ -116,10 +84,14 @@ def _make_teleop_node(context, *args, **kwargs):
     device_yaml = os.path.join(cfg_dir, f'{device}.yaml')
 
     sides = _retarget_sides(context)
-    if sides:
-        device_yaml = _drop_joy_hand(device_yaml, sides)
+    hands = _hands(context)
+    variant = LaunchConfiguration('yubi_model').perform(context)
+    desc = rdp.try_load(robot_name, args={**{f'hand_{s}_type': h for s, h in hands.items()}, 'yubi_model': variant})
+    # Robots with an end effector per arm (descriptor arg hand_<side>_type) get each hand's presets
+    per_arm = desc is not None and all(f'hand_{s}_type' in desc.urdf.args for s in hand_config.SIDES)
+    device_yaml = hand_config.fit_device(device_yaml, get_package_share_directory(pkg_name),
+                                         hands if per_arm else None, variant, sides)
     parameters = [common_yaml, device_yaml]
-    desc = rdp.try_load(robot_name)
     if desc is not None:
         rdp.validate_device(desc, rdp.read_params(device_yaml))
         overrides = rdp.descriptor_params(desc)
@@ -196,9 +168,10 @@ def generate_launch_description():
         description='Quest hand tracking drives these hands (hand_retarget.py on <robot_name>/quest/hand/<side>/joints); '
                     'their Joy hand mappings (grip blend, toggle, l_mcp axis) are removed'
     )
-    declare_hand_retarget_hand_cmd = DeclareLaunchArgument(
-        'hand_retarget_hand', default_value='en02_op', choices=['en02_op', 'yubi'],
-        description='Hand mounted on the retargeted arms (config/hands/<hand>.yaml)')
+    declare_hand_type_cmds = [DeclareLaunchArgument(
+        f'hand_{s}_type', default_value='en02_op', choices=list(hand_config.HANDS),
+        description=f'End effector on the {s} arm, as the robot launch\'s hand_{s}_type (config/hands/<hand>.yaml: '
+                    'controller presets, retargeting)') for s in hand_config.SIDES]
     declare_hand_retarget_mode_cmd = DeclareLaunchArgument(
         'hand_retarget_mode', default_value='',
         description='EN02-OP start mode: 3finger | 2finger (empty = config default)')
@@ -211,7 +184,7 @@ def generate_launch_description():
                     'still gated by the arm enable axis')
     declare_yubi_model_cmd = DeclareLaunchArgument(
         'yubi_model', default_value='lab', choices=['lab', 'official'],
-        description='YUBI variant when hand_retarget_hand:=yubi (open angle)')
+        description='YUBI build of a yubi hand (open angle), as the robot launch\'s yubi_model')
 
     # LaunchConfiguration handles runtime values
     robot_name = LaunchConfiguration('robot_name')
@@ -273,7 +246,7 @@ def generate_launch_description():
         declare_use_moveit_cmd,
         declare_use_servo_cmd,
         declare_hand_retarget_cmd,
-        declare_hand_retarget_hand_cmd,
+        *declare_hand_type_cmds,
         declare_hand_retarget_mode_cmd,
         declare_yubi_model_cmd,
         declare_arm_from_hand_cmd,
