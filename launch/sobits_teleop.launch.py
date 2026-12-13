@@ -17,7 +17,9 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'inc
 import hand_config  # noqa: E402
 import robot_descriptor_params as rdp  # noqa: E402
 
-FLOATING = 'yubi_floating'  # robot_name of the floating rig (include/floating_teleop.launch.py)
+# robot_name of the floating rigs (include/floating_teleop.launch.py): floating_ee (the hand packages' rig, pose
+# drive) and yubi_floating (yubi_floating_description, virtual joints; removed with it)
+FLOATING = ('floating_ee', 'yubi_floating')
 FLOATING_LAUNCH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'include', 'floating_teleop.launch.py')
 _spec = importlib.util.spec_from_file_location('floating_teleop', FLOATING_LAUNCH)
 floating_teleop = importlib.util.module_from_spec(_spec)
@@ -25,12 +27,12 @@ _spec.loader.exec_module(floating_teleop)
 
 
 def _floating(context):
-    return LaunchConfiguration('robot_name').perform(context) == FLOATING
+    return LaunchConfiguration('robot_name').perform(context) in FLOATING
 
 
 def _floating_setup(context, *args, **kwargs):
-    """yubi_floating: Quest input; retargeting, head follow and the recorder come from the include (the rig runs
-    from yubi_floating_description sim_minimal.launch.py, like any robot)."""
+    """floating_ee / yubi_floating: Quest input; retargeting, head follow and the recorder come from the include (the
+    rig runs from its own sim_minimal.launch.py, like any robot)."""
     if not _floating(context):
         return []
     return [

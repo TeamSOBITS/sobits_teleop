@@ -9,8 +9,9 @@ Subscribes  <input_topic> (geometry_msgs/PoseArray): 26 XR Hands joint poses of 
             and <joy_topic> axis <trigger_axis> (0 open .. 1 closed) instead of the hand joints.
 Publishes   <command_topic> (trajectory_msgs/JointTrajectory): finger targets for
             hand_<side>_position_controller.
-            <float_topic> (std_msgs/Float64MultiArray, floating:=true): x y z roll pitch yaw
-            of the floating mount.
+            <pose_topic> (geometry_msgs/PoseStamped, floating:=true, pose_topic set): the
+            hand root's pose target in base_frame (floating_ee: the simulator's pose drive), else
+            <float_topic> (std_msgs/Float64MultiArray): x y z roll pitch yaw of the floating mount.
             ~/wrist_pose (geometry_msgs/PoseStamped): hand mount target in the input frame
             (anchor not applied).
             ~/status (std_msgs/String, JSON, on change and at status_hz): side, hand, backend,
@@ -21,7 +22,6 @@ Holds the last command while tracking is lost (no message for timeout_s or an un
 """
 
 import json
-import math
 import os
 import time
 
@@ -32,7 +32,10 @@ from hand_retarget_core import (
     floating_joints,
     HandRetargeter,
     LowPass,
+    matrix_to_quat,
     N_JOINTS,
+    pose_msg,
+    PoseFilter,
     quat_to_matrix,
     rpy_to_matrix,
     transform,
@@ -46,20 +49,6 @@ from std_msgs.msg import Float64MultiArray, String
 from tf2_msgs.msg import TFMessage
 from trajectory_msgs.msg import JointTrajectory, JointTrajectoryPoint
 import yaml
-
-def matrix_to_quat(r):
-    """3x3 -> (x, y, z, w)."""
-    w = math.sqrt(max(0.0, 1.0 + r[0, 0] + r[1, 1] + r[2, 2])) / 2.0
-    x = math.copysign(
-        math.sqrt(max(0.0, 1.0 + r[0, 0] - r[1, 1] - r[2, 2])) / 2.0, r[2, 1] - r[1, 2]
-    )
-    y = math.copysign(
-        math.sqrt(max(0.0, 1.0 - r[0, 0] + r[1, 1] - r[2, 2])) / 2.0, r[0, 2] - r[2, 0]
-    )
-    z = math.copysign(
-        math.sqrt(max(0.0, 1.0 - r[0, 0] - r[1, 1] + r[2, 2])) / 2.0, r[1, 0] - r[0, 1]
-    )
-    return x, y, z, w
 
 
 class HandRetargetNode(Node):
@@ -110,8 +99,11 @@ class HandRetargetNode(Node):
             p('wrist_offset_xyz', zero).value,
             rpy_to_matrix(*p('wrist_offset_rpy', zero).value),
         ) @ transform(align_xyz, rpy_to_matrix(*align_rpy))
-        self.float_filter = LowPass(p('float_alpha', 0.5).value)
+        float_alpha = p('float_alpha', 0.5).value
+        self.float_filter = LowPass(float_alpha)
+        self.pose_filter = PoseFilter(float_alpha)
         self.last_float = None
+        self.pose_topic = p('pose_topic', '').value
         self.input = p('input', 'hand').value
         self.base_frame = p('base_frame', 'base_footprint').value
         self.controller_frame = p('controller_frame', f'{side}_controller_odom').value
@@ -127,9 +119,12 @@ class HandRetargetNode(Node):
             p('command_topic', f'hand_{side}_position_controller/joint_trajectory').value,
             10,
         )
-        self.float_pub = self.create_publisher(
-            Float64MultiArray, p('float_topic', f'hand_{side}_float_controller/commands').value, 10
-        )
+        if self.pose_topic:
+            self.pose_pub = self.create_publisher(PoseStamped, self.pose_topic, 10)
+        else:
+            self.float_pub = self.create_publisher(
+                Float64MultiArray, p('float_topic', f'hand_{side}_float_controller/commands').value, 10
+            )
         self.wrist_pub = self.create_publisher(PoseStamped, '~/wrist_pose', 10)
         self.create_subscription(
             PoseArray, p('input_topic', f'quest/hand/{side}/joints').value, self.on_hand, 10
@@ -208,6 +203,7 @@ class HandRetargetNode(Node):
             if not fresh:
                 self.filter.reset()
                 self.float_filter.reset()
+                self.pose_filter.reset()
         if not fresh:
             return
         if self.input == 'controller':
@@ -246,7 +242,10 @@ class HandRetargetNode(Node):
             out.pose.orientation.w,
         ) = matrix_to_quat(target[:3, :3])
         self.wrist_pub.publish(out)
-        if self.floating:
+        if self.floating and self.pose_topic:
+            pos, quat = self.pose_filter(self.anchor @ target)
+            self.pose_pub.publish(pose_msg(pos, quat, self.base_frame, out.header.stamp))
+        elif self.floating:
             j = floating_joints(self.anchor @ target, self.last_float)
             self.last_float = list(self.float_filter(j))
             self.float_pub.publish(Float64MultiArray(data=[float(v) for v in self.last_float]))

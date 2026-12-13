@@ -174,6 +174,47 @@ def floating_joints(t, previous=None):
     return [float(t[0, 3]), float(t[1, 3]), float(t[2, 3])] + ang
 
 
+class PoseFilter:
+    """First-order filter of a 4x4 pose: position as LowPass, orientation by normalized lerp of quaternions."""
+
+    def __init__(self, alpha):
+        self.alpha, self.p, self.q = alpha, None, None
+
+    def __call__(self, t):
+        p, q = np.asarray(t[:3, 3], dtype=float), np.asarray(matrix_to_quat(t[:3, :3]), dtype=float)
+        if self.p is None:
+            self.p, self.q = p, q
+        else:
+            q = q if np.dot(q, self.q) >= 0.0 else -q  # same hemisphere
+            self.p = self.p + self.alpha * (p - self.p)
+            self.q = self.q + self.alpha * (q - self.q)
+            self.q /= np.linalg.norm(self.q)
+        return self.p, self.q
+
+    def reset(self):
+        self.p = self.q = None
+
+
+def matrix_to_quat(r):
+    """3x3 -> (x, y, z, w)."""
+    w = math.sqrt(max(0.0, 1.0 + r[0, 0] + r[1, 1] + r[2, 2])) / 2
+    x = math.copysign(math.sqrt(max(0.0, 1.0 + r[0, 0] - r[1, 1] - r[2, 2])) / 2, r[2, 1] - r[1, 2])
+    y = math.copysign(math.sqrt(max(0.0, 1.0 - r[0, 0] + r[1, 1] - r[2, 2])) / 2, r[0, 2] - r[2, 0])
+    z = math.copysign(math.sqrt(max(0.0, 1.0 - r[0, 0] - r[1, 1] + r[2, 2])) / 2, r[1, 0] - r[0, 1])
+    return [x, y, z, w]
+
+
+def pose_msg(p, q, frame, stamp):
+    """geometry_msgs/PoseStamped of position p and quaternion q (x, y, z, w)."""
+    from geometry_msgs.msg import PoseStamped
+    out = PoseStamped()
+    out.header.frame_id, out.header.stamp = frame, stamp
+    out.pose.position.x, out.pose.position.y, out.pose.position.z = (float(v) for v in p)
+    o = out.pose.orientation
+    o.x, o.y, o.z, o.w = (float(v) for v in q)
+    return out
+
+
 def intrinsic_xyz_matrix(roll, pitch, yaw):
     """Return Rx(roll) Ry(pitch) Rz(yaw), the rotation the floating mount builds.
 

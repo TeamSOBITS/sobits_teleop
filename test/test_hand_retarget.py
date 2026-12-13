@@ -16,6 +16,8 @@ from hand_retarget_core import (  # noqa: E402, I100
     human_features,
     INDEX,
     intrinsic_xyz_matrix,
+    matrix_to_quat,
+    PoseFilter,
     rpy_to_matrix,
     synthetic_hand,
     THUMB,
@@ -152,3 +154,18 @@ def test_en02_op_floating_mount_puts_the_fist_on_the_pinch_point():
         in_wrist = np.array(c['floating_mount_xyz'][side]) + r @ meet
         h = synthetic_hand(1.0, side)
         assert np.linalg.norm(in_wrist - (h[THUMB[-1]] + h[INDEX[-1]]) / 2) < 0.006
+
+
+def test_pose_filter_tracks_the_pose_and_keeps_the_quaternion_sign():
+    f = PoseFilter(0.5)
+    a = transform([0.0, 0.0, 1.0], rpy_to_matrix(0.0, 0.0, 0.0))
+    p, q = f(a)
+    assert np.allclose(p, [0, 0, 1]) and np.allclose(q, [0, 0, 0, 1])
+    b = transform([0.2, 0.0, 1.0], rpy_to_matrix(0.0, 0.0, math.pi))
+    for _ in range(40):
+        p, q = f(b)
+    assert np.allclose(p, [0.2, 0, 1], atol=1e-6)
+    assert np.allclose(np.abs(q), np.abs(matrix_to_quat(b[:3, :3])), atol=1e-6)
+    assert np.isclose(np.linalg.norm(q), 1.0)
+    f.reset()
+    assert np.allclose(f(a)[0], [0, 0, 1])

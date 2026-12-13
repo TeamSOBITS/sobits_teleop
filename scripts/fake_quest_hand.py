@@ -9,24 +9,10 @@ period_s; the wrist circles radius_m around center_xyz, palm down or (palm:=in) 
 import math
 
 from geometry_msgs.msg import Pose, PoseArray
-from hand_retarget_core import rpy_to_matrix, synthetic_hand
+from hand_retarget_core import matrix_to_quat, rpy_to_matrix, synthetic_hand
 import numpy as np
 import rclpy
 from rclpy.node import Node
-
-
-def matrix_to_quat(r):
-    w = math.sqrt(max(0.0, 1.0 + r[0, 0] + r[1, 1] + r[2, 2])) / 2.0
-    x = math.copysign(
-        math.sqrt(max(0.0, 1.0 + r[0, 0] - r[1, 1] - r[2, 2])) / 2.0, r[2, 1] - r[1, 2]
-    )
-    y = math.copysign(
-        math.sqrt(max(0.0, 1.0 - r[0, 0] + r[1, 1] - r[2, 2])) / 2.0, r[0, 2] - r[2, 0]
-    )
-    z = math.copysign(
-        math.sqrt(max(0.0, 1.0 - r[0, 0] - r[1, 1] + r[2, 2])) / 2.0, r[1, 0] - r[0, 1]
-    )
-    return x, y, z, w
 
 
 class FakeQuestHand(Node):
