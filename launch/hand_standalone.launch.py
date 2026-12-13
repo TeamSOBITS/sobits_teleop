@@ -5,7 +5,7 @@ ros2 launch sobits_teleop hand_standalone.launch.py hand:=en02_op side:=right mo
 retarget:=true starts hand_retarget (Quest hand -> fingers, wrist -> floating mount), backend:=
 rules | dex picks its retargeting; fake_hand:=true replaces the Quest with fake_quest_hand (grip
 cycle, wrist circle). world = base_footprint of the Quest data. hand_roll:=<deg> rolls the hand about
-the finger axis (left +, right -; the floating rig, sobits_teleop.launch.py robot_name:=yubi_floating, uses 0).
+the finger axis (left +, right -; the floating rigs, sobits_teleop.launch.py robot_name:=<hand>_floating, use 0).
 Controllers (same names as on SOBIT HOME): hand_<side>_position_controller
 (JointTrajectoryController, fingers), hand_<side>_float_controller
 (JointGroupPositionController, the 6 virtual joints of mount:=floating).

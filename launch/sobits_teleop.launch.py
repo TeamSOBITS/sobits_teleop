@@ -17,9 +17,8 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), 'inc
 import hand_config  # noqa: E402
 import robot_descriptor_params as rdp  # noqa: E402
 
-# robot_name of the floating rigs (include/floating_teleop.launch.py): floating_ee (the hand packages' rig, pose
-# drive) and yubi_floating (yubi_floating_description, virtual joints; removed with it)
-FLOATING = ('floating_ee', 'yubi_floating')
+# robot_name of the floating rigs (include/floating_teleop.launch.py): <hand>_floating, the hand package's rig
+FLOATING_SUFFIX = '_floating'
 FLOATING_LAUNCH = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'include', 'floating_teleop.launch.py')
 _spec = importlib.util.spec_from_file_location('floating_teleop', FLOATING_LAUNCH)
 floating_teleop = importlib.util.module_from_spec(_spec)
@@ -27,11 +26,11 @@ _spec.loader.exec_module(floating_teleop)
 
 
 def _floating(context):
-    return LaunchConfiguration('robot_name').perform(context) in FLOATING
+    return LaunchConfiguration('robot_name').perform(context).endswith(FLOATING_SUFFIX)
 
 
 def _floating_setup(context, *args, **kwargs):
-    """floating_ee / yubi_floating: Quest input; retargeting, head follow and the recorder come from the include (the
+    """<hand>_floating: Quest input; retargeting, head follow and the recorder come from the include (the
     rig runs from its own sim_minimal.launch.py, like any robot)."""
     if not _floating(context):
         return []
@@ -123,8 +122,8 @@ def generate_launch_description():
     declare_robot_name_cmd = DeclareLaunchArgument(
         'robot_name',
         default_value='sobit_home',
-        description='Robot name used to select configuration file; yubi_floating: the floating grippers of '
-                    'yubi_floating_description sim_minimal.launch.py (include/floating_teleop.launch.py)'
+        description='Robot name used to select configuration file; <hand>_floating (en02_op_floating, '
+                    'yubi_floating): the hand package\'s floating rig (include/floating_teleop.launch.py)'
     )
     declare_device_cmd = DeclareLaunchArgument(
         'device',

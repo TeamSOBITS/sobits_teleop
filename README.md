@@ -397,26 +397,27 @@ ros2 launch sobits_teleop sobits_teleop.launch.py \
   device:=keyboard
 ```
 
-#### Floating grippers in simulation (`yubi_floating`)
+#### Floating end effectors in simulation (`en02_op_floating`, `yubi_floating`)
 
-Data collection without a robot: YUBI or EN02-OP grippers and a head camera that follow the Quest. The rig is
-started like any robot, by its own `sim_minimal.launch.py` (world and rig together, any simulator); teleop then drives
-it.
+Data collection without a robot: EN02-OP or YUBI hands and a head camera that follow the Quest. Each hand package has
+its rig (`<hand>_floating`, the namespace and the Quest app profile "End effector only (<hand>)"), started like any
+robot by its own `sim_minimal.launch.py` (world and rig together, any simulator); teleop then drives it.
 
 ```sh
 # 1. world and rig (gz | mujoco | isaac; isaac: start urdf2usd_ros/scripts/isaac_sim.sh on the host first)
-ros2 launch yubi_floating_description sim_minimal.launch.py simulator:=mujoco world_model:=rcw2026_arena \
-  hand:=en02_op sides:=both robot_coords_x:=1.986 robot_coords_y:=-3.659 robot_coords_Y:=0.7854
+ros2 launch en02_op_description sim_minimal.launch.py simulator:=mujoco world_model:=rcw2026_arena \
+  robot_coords_x:=1.986 robot_coords_y:=-3.659 robot_coords_Y:=0.7854
 # 2. the Quest endpoint, retargeting, head follow and the recorder
-ros2 launch sobits_teleop sobits_teleop.launch.py robot_name:=yubi_floating use_sim_time:=true \
+ros2 launch sobits_teleop sobits_teleop.launch.py robot_name:=en02_op_floating use_sim_time:=true \
   hand_left_type:=en02_op hand_right_type:=en02_op hand_retarget:=both floating_input:=hand record:=true
 ```
 
-`robot_name:=yubi_floating` sets `device:=quest` and skips the `sobits_teleop` node (the grippers follow the
-controllers or hands through `hand_retarget`). Give the rig and teleop the same hand (`hand` / `hand_left_type` = `hand_right_type`,
-`yubi_model`) and sides (`sides` / `hand_retarget`). The rig's options (`stereo`, `float_gain`, ...) are listed by its
-`--show-args`, teleop's (`floating_input`, `hand_roll`, `record`, `task`) in `launch/include/floating_teleop.launch.py`.
-Without a simulator: `ros2 launch yubi_floating_description robot.launch.py simulator:=none` (mock hardware).
+YUBI: `yubi_description` and `robot_name:=yubi_floating` with `hand_*_type:=yubi` (and `yubi_model`). `robot_name:=<hand>_floating`
+sets `device:=quest` and skips the `sobits_teleop` node (the hands follow the controllers or the tracked hands through
+`hand_retarget`, the head camera follows the headset). Give the rig and teleop the same hands (`hand_left_type` /
+`hand_right_type`, one may be `none`). The rig's options are listed by its `--show-args`, teleop's (`floating_input`,
+`hand_roll`, `record`, `task`) in `launch/include/floating_teleop.launch.py`. Without a simulator: `simulator:=mock`
+(mock hardware).
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 

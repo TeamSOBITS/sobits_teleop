@@ -1,21 +1,19 @@
-"""Teleoperation of a floating rig, included by sobits_teleop.launch.py; the rig itself runs like any robot:
+"""Teleoperation of a floating rig, included by sobits_teleop.launch.py; the rig itself runs like any robot.
 
-  robot_name:=floating_ee   the hand package's rig (<hand>_description sim_minimal.launch.py; each hand root and the
-                            head camera follow pose targets through the simulator's pose drive):
+robot_name:=<hand>_floating (en02_op_floating, yubi_floating) is the hand package's rig (<hand>_description
+sim_minimal.launch.py; each hand root and the head camera follow pose targets through the simulator's pose drive):
   ros2 launch en02_op_description sim_minimal.launch.py simulator:=mujoco world_model:=rcw2026_arena \\
       robot_coords_x:=1.986 robot_coords_y:=-3.659 robot_coords_Y:=0.7854
-  ros2 launch sobits_teleop sobits_teleop.launch.py robot_name:=floating_ee hand_left_type:=en02_op \\
+  ros2 launch sobits_teleop sobits_teleop.launch.py robot_name:=en02_op_floating hand_left_type:=en02_op \\
       hand_right_type:=en02_op use_sim_time:=true
 
-  robot_name:=yubi_floating yubi_floating_description's rig on virtual joints (until that package is removed).
-
-Everything runs in the namespace robot_name (the Quest app profile of the same name):
+Everything runs in the namespace robot_name (the Quest app profile of the same namespace):
 - hand_retarget per side (hand_retarget: left | right | both; none counts as both, as the rig's sides:=both):
   controller pose + trigger (floating_input:=controller) or the tracked hand (floating_input:=hand); the app switches
   the input at run time.
-- head_follow: headset pose -> the head camera (floating_ee: head_camera/pose_target; yubi_floating: head_float_*).
-- the recorder (sobits_vla_rosbag_collection robot_name:=<hand>_floating for floating_ee, its collection config per
-  hand; yubi_floating: robot_name:=yubi_floating) with record:=true, and quest_record_bridge
+- head_follow: headset pose -> the head camera (head_camera/pose_target).
+- the recorder (sobits_vla_rosbag_collection robot_name:=<hand>_floating, the hand's collection config) with
+  record:=true, and quest_record_bridge
   for the app's Record / Save / Discard buttons (task:=<label>).
 """
 
@@ -28,7 +26,7 @@ from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, Opaq
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch_ros.actions import Node
 
-POSE_DRIVE = 'floating_ee'  # the rig whose hands follow pose targets
+SUFFIX = '_floating'  # robot_name = <hand>_floating
 
 # (name, default, description): declared by sobits_teleop.launch.py
 ARGS = [
@@ -44,18 +42,16 @@ ARGS = [
 def launch_setup(context):
     a = dict(context.launch_configurations)
     ns = a['robot_name']
-    pose_drive = ns == POSE_DRIVE
     sides = {'none': ['left', 'right'], 'both': ['left', 'right'], 'left': ['left'], 'right': ['right']}[
         a['hand_retarget']]
     variant = a['yubi_model']
     hands = {s: a[f'hand_{s}_type'] for s in ('left', 'right')}
     present = {h for h in hands.values() if h != 'none'}
-    # one hand type per rig (each hand package has its own); floating_ee may leave one side out
-    if len(present) != 1 or (not pose_drive and 'none' in hands.values()):
-        raise RuntimeError(f'{ns}: the rig carries one hand type (hand_left_type = hand_right_type'
-                           f"{', or none on one side' if pose_drive else ', not none'}); got "
-                           f"{hands['left']} / {hands['right']}")
-    hand = present.pop()
+    # the rig's hand (each hand package has its own rig); a side may be none
+    hand = ns[:-len(SUFFIX)]
+    if present != {hand}:
+        raise RuntimeError(f'{ns}: carries {hand} hands (hand_left_type / hand_right_type = {hand}, or none on one '
+                           f"side); got {hands['left']} / {hands['right']}")
     sides = [s for s in sides if hands[s] != 'none']
     sim = a['use_sim_time'] == 'true'
     roll = math.radians(float(a['hand_roll']))
@@ -75,7 +71,7 @@ def launch_setup(context):
                 'backend': a['hand_retarget_backend'],
                 # XR wrist frame: x along the fingers, z out of the back of the hand
                 'wrist_offset_rpy': [roll if s == 'left' else -roll, 0.0, 0.0],
-                'pose_topic': f'hand_{s}/pose_target' if pose_drive else '',
+                'pose_topic': f'hand_{s}/pose_target',
                 'use_sim_time': sim,
             }],
         )
@@ -86,7 +82,7 @@ def launch_setup(context):
         executable='head_follow.py',
         namespace=ns,
         output='screen',
-        parameters=[{'use_sim_time': sim, 'pose_topic': 'head_camera/pose_target' if pose_drive else ''}],
+        parameters=[{'use_sim_time': sim, 'pose_topic': 'head_camera/pose_target'}],
     ))
     if a['record'] == 'true':
         rec = os.path.join(get_package_share_directory('sobits_vla_rosbag_collection'), 'launch',
@@ -95,13 +91,12 @@ def launch_setup(context):
             IncludeLaunchDescription(
                 PythonLaunchDescriptionSource(rec),
                 launch_arguments={
-                    # floating_ee: the collection config of its hand (collection_config_<hand>_floating.yaml)
-                    'robot_name': f'{hand}_floating' if pose_drive else ns,
+                    # the collection config of the rig (collection_config_<hand>_floating.yaml)
+                    'robot_name': ns,
                     'use_sim_time': str(sim).lower(),
                     'record_directory': a['record_directory'],
                     # the descriptor's hand groups follow the end effector; one recording folder per end effector
-                    'descriptor_args': (' '.join(f'hand_{s}_type={h}' for s, h in hands.items()) if pose_drive
-                                        else f'hand={hand} variant={variant}' if hand == 'yubi' else f'hand={hand}'),
+                    'descriptor_args': ' '.join(f'hand_{s}_type={h}' for s, h in hands.items()),
                 }.items(),
             ),
             # The app's Record / Save / Discard buttons (hand tracking has no controller buttons)

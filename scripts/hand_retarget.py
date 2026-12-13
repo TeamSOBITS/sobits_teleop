@@ -10,8 +10,9 @@ Subscribes  <input_topic> (geometry_msgs/PoseArray): 26 XR Hands joint poses of 
 Publishes   <command_topic> (trajectory_msgs/JointTrajectory): finger targets for
             hand_<side>_position_controller.
             <pose_topic> (geometry_msgs/PoseStamped, floating:=true, pose_topic set): the
-            hand root's pose target in base_frame (floating_ee: the simulator's pose drive), else
-            <float_topic> (std_msgs/Float64MultiArray): x y z roll pitch yaw of the floating mount.
+            hand root's pose target in base_frame (<hand>_floating rigs: the simulator's pose drive), else
+            <float_topic> (std_msgs/Float64MultiArray): x y z roll pitch yaw of the floating mount
+            (hand_standalone.launch.py mount:=floating, virtual joints).
             ~/wrist_pose (geometry_msgs/PoseStamped): hand mount target in the input frame
             (anchor not applied).
             ~/status (std_msgs/String, JSON, on change and at status_hz): side, hand, backend,
