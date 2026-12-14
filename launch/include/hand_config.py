@@ -63,10 +63,10 @@ def _drop_empty(d):  # rcl's params parser rejects empty maps ({})
                 del d[k]
 
 
-def fit_device(device_yaml, share, hands=None, variant=None, retarget_sides=()):
+def fit_device(device_yaml, share, hands=None, variant=None):
     """Path of a copy of the device yaml for these hands ({side: hand | 'none'}; None: the robot has no hand types).
 
-    Retargeted sides lose their Joy hand mappings (grip blend, toggle, open / close, jog); presets keep the hand.
+    Retargeted sides keep their Joy hand mappings: the app's Input switch (controller | hand) picks the driver.
     """
     with open(device_yaml) as f:
         doc = yaml.safe_load(f)
@@ -74,7 +74,7 @@ def fit_device(device_yaml, share, hands=None, variant=None, retarget_sides=()):
     poses = params.get('controller_poses', {})
     for side in SIDES:
         hand, group = (hands or {}).get(side), f'hand_{side}'
-        if side in retarget_sides or hand == 'none':
+        if hand == 'none':
             _prune(poses.get('blends'), 'blends_name', [f'{group}_grip'])
             _prune(poses.get('cycles'), 'cycles_name', [f'{group}_toggle'])
             _prune(poses.get('poses'), 'poses_name', [f'{group}_open', f'{group}_close'])

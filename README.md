@@ -420,6 +420,12 @@ camera follows the headset. With the controllers the fingers use SOBIT HOME's bu
 `hand_roll`, `record`, `task`) in `launch/include/floating_teleop.launch.py`. Without a simulator: `simulator:=mock`
 (mock hardware).
 
+Every robot with `device:=quest` (not only the floating rigs) also gets:
+- `quest_record_bridge`: the app's Record / Save / Discard (shown while a recorder runs) reach
+  `/<robot_name>/vla_rosbag_collection`, the same recorder the gamepad buttons drive.
+- the app's Input switch (shown while `hand_retarget` runs): `controller` leaves the fingers to the Joy buttons,
+  `hand` retargets the tracked hand. Retargeted sides keep their Joy hand mappings for this.
+
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 ---

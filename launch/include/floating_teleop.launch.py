@@ -14,8 +14,8 @@ Everything runs in the namespace robot_name (the Quest app profile of the same n
   (sobits_teleop node, config/floating/quest.yaml: trigger + stick grip blend, toggle, mode gear, initial pose).
 - head_follow: headset pose -> the head camera (head_camera/pose_target).
 - the recorder (sobits_vla_rosbag_collection robot_name:=<hand>_floating, the hand's collection config) with
-  record:=true, and quest_record_bridge
-  for the app's Record / Save / Discard buttons (task:=<label>).
+  record:=true; the app's Record / Save / Discard reach it through quest_record_bridge (sobits_teleop.launch.py,
+  every Quest robot), which labels the episodes with task:=<label>.
 """
 
 import math
@@ -99,14 +99,6 @@ def launch_setup(context):
                     # the descriptor's hand groups follow the end effector; one recording folder per end effector
                     'descriptor_args': ' '.join(f'hand_{s}_type={h}' for s, h in hands.items()),
                 }.items(),
-            ),
-            # The app's Record / Save / Discard buttons (hand tracking has no controller buttons)
-            Node(
-                package='sobits_teleop',
-                executable='quest_record_bridge.py',
-                namespace=ns,
-                output='screen',
-                parameters=[{'task': a['task']}],
             ),
         ]
     return actions

@@ -13,8 +13,8 @@ SHARE = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')
 QUEST = os.path.join(SHARE, 'config', 'sobit_home', 'quest.yaml')
 
 
-def _fit(hands, sides=()):
-    path = hand_config.fit_device(QUEST, SHARE, hands, 'lab', sides)
+def _fit(hands):
+    path = hand_config.fit_device(QUEST, SHARE, hands, 'lab')
     with open(path) as f:
         return yaml.safe_load(f)['/**']['ros__parameters']
 
@@ -56,11 +56,13 @@ def test_no_hand_removes_the_side():
     assert 'hand_left_grip' not in poses['blends']['blends_name']
 
 
-def test_retargeted_side_keeps_only_its_presets():
-    p = _fit({'left': 'en02_op', 'right': 'en02_op'}, sides=['right'])
-    poses = p['controller_poses']
-    assert 'hand_right_open' not in poses['poses']['poses_name']
-    assert _pose(p, 'initial_pose', 'hand_right')['joints_name'][0] == 'hand_right_finger_c_mcp_joint'
+def test_floating_config_gets_the_hand_presets():
+    path = hand_config.fit_device(os.path.join(SHARE, 'config', 'floating', 'quest.yaml'), SHARE,
+                                  {'left': 'en02_op', 'right': 'en02_op'}, 'lab')
+    with open(path) as f:
+        p = yaml.safe_load(f)['/**']['ros__parameters']
+    assert _pose(p, 'initial_pose', 'hand_right')['positions'][2] == 1.57   # l_mcp: 2-finger
+    assert p['controller_poses']['blends']['blends_name'] == ['hand_right_grip', 'hand_left_grip']
 
 
 @pytest.mark.parametrize('left,right', [('en02_op', 'en02_op'), ('yubi', 'en02_op'), ('yubi', 'yubi'),

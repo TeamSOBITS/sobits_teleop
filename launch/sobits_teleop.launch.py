@@ -92,7 +92,7 @@ def _make_teleop_node(context, *args, **kwargs):
     # Robots with an end effector per arm (descriptor arg hand_<side>_type) get each hand's presets
     per_arm = desc is not None and all(f'hand_{s}_type' in desc.urdf.args for s in hand_config.SIDES)
     device_yaml = hand_config.fit_device(device_yaml, get_package_share_directory(pkg_name),
-                                         hands if per_arm else None, variant, sides)
+                                         hands if per_arm else None, variant)
     parameters = [common_yaml, device_yaml]
     if desc is not None:
         rdp.validate_device(desc, rdp.read_params(device_yaml))
@@ -113,6 +113,21 @@ def _make_teleop_node(context, *args, **kwargs):
         output='screen',
         namespace=robot_name,
         parameters=parameters,
+    )]
+
+
+def _make_record_bridge(context, *args, **kwargs):
+    """Bridge the app's Record / Save / Discard to this robot's recorder (idle until one runs)."""
+    if LaunchConfiguration('device').perform(context) != 'quest':
+        return []
+    # floating rigs label their episodes (task); robots keep their recorder's own label
+    task = LaunchConfiguration('task').perform(context) if _floating(context) else ''
+    return [Node(
+        package='sobits_teleop',
+        executable='quest_record_bridge.py',
+        namespace=LaunchConfiguration('robot_name').perform(context),
+        output='screen',
+        parameters=[{'task': task}],
     )]
 
 
@@ -258,6 +273,7 @@ def generate_launch_description():
         OpaqueFunction(function=_floating_setup),
         OpaqueFunction(function=_make_teleop_node),
         OpaqueFunction(function=_make_hand_retarget),
+        OpaqueFunction(function=_make_record_bridge),
         arm_backend_plan_launch,
         arm_backend_servo_launch,
         controller_input_launch
