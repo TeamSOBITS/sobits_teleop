@@ -1,0 +1,117 @@
+# omx_f PS4 joint jog (MoveIt Servo 不使用 / 各関節を直接動かす)
+#
+#  L1 押しながら:  左スティック 左右 -> joint1 (ベース旋回)
+#                  左スティック 上下 -> joint2 (肩)
+#                  右スティック 上下 -> joint3 (肘)
+#                  右スティック 左右 -> joint5 (手首ロール)
+#  R1 押しながら:  右スティック 上下 -> joint4 (手首ピッチ)
+#                  左スティック 上下 -> グリッパ (上: 開く / 下: 閉じる)
+#  L2 押しながら:  高速
+#  △: init ポーズ   ○: home ポーズ   □: グリッパ開   ×: グリッパ閉
+#
+# 番号は joy_linux + DS4 (ds4drv 無し) 想定。違う場合は
+#   ros2 topic echo /omx_f/joy --once  で確認して書き換える。
+/**:
+  ros__parameters:
+    controllers_name:
+    - controller_joints
+    - controller_poses
+
+    controller_joints:
+      groups_name:
+      - arm
+      arm:
+        joints_name:
+        - joint1
+        - joint2
+        - joint3
+        - joint4
+        - joint5
+        joint1:
+          button: 4
+          fast_button: 6
+          axis: 0
+          axis_sign: 1
+          dominant_over: 1
+          speed: 0.03
+          fast_speed: 0.08
+        joint2:
+          button: 4
+          fast_button: 6
+          axis: 1
+          axis_sign: 1
+          dominant_over: 0
+          speed: 0.03
+          fast_speed: 0.08
+        joint3:
+          button: 4
+          fast_button: 6
+          axis: 4
+          axis_sign: -1
+          dominant_over: 3
+          speed: 0.03
+          fast_speed: 0.08
+        joint5:
+          button: 4
+          fast_button: 6
+          axis: 3
+          axis_sign: 1
+          dominant_over: 4
+          speed: 0.03
+          fast_speed: 0.08
+        joint4:
+          button: 5
+          fast_button: 6
+          axis: 4
+          axis_sign: 1
+          speed: 0.03
+          fast_speed: 0.08
+
+    controller_poses:
+      time_from_start: 3.0
+      poses:
+        poses_name:
+        - init_pose
+        - home_pose
+        - gripper_open
+        - gripper_close
+        init_pose:
+          button: 2
+          groups_name:
+          - arm
+          arm:
+            joints_name: [joint1, joint2, joint3, joint4, joint5]
+            positions: [0.0, 0.0, 0.0, 0.0, 0.0]
+        home_pose:
+          button: 1
+          groups_name:
+          - arm
+          arm:
+            joints_name: [joint1, joint2, joint3, joint4, joint5]
+            positions: [0.0, -1.57, 1.57, 1.57, 0.0]
+        gripper_open:
+          button: 3
+          time_from_start: 1.0
+          groups_name:
+          - gripper
+          gripper:
+            joints_name: [gripper_joint_1]
+            positions: [1.0]
+        gripper_close:
+          button: 0
+          time_from_start: 1.0
+          groups_name:
+          - gripper
+          gripper:
+            joints_name: [gripper_joint_1]
+            positions: [0.0]
+      blends:
+        blends_name:
+        - grip
+        grip:
+          from: gripper_close
+          to: gripper_open
+          enable_button: 5
+          axis: 1
+          axis_sign: 1
+          speed: 0.6

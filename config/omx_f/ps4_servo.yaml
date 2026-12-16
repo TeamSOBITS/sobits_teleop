@@ -1,0 +1,99 @@
+# omx_f MoveIt Servo + PS4 (use_moveit:=true use_servo:=true device:=ps4)
+#
+# 前提: omx_f_follower_ai.launch.py と omx_f_moveit.launch.py が起動済み。
+# R1 を押している間、スティックでターゲット TF (arm_target_link) を動かし、
+# servo_target_bridge がそれを Servo に姿勢指令として流す。
+#   R1 (button 5) 押しながら: 左スティック 上下/左右 -> x/y、右スティック 上下 -> z
+#   L1 (button 4) 押しながら: 右スティック 上下 -> 手首ピッチ (joint4)
+#                              右スティック 左右 -> 手首ロール (joint5)
+#                              左スティック 上下 -> グリッパ 開閉を少しずつ (上: 開く / 下: 閉じる)
+#                              L2 (button 6) も押すと高速
+#   (R1 中は L1 の手首操作は無効。R1 で動かすと手首の向きはなるべく保たれる)
+#   ○ (button 1): 初期位置 (起動時の折りたたみ姿勢) に戻る (R1 を離した状態で、3秒)
+#   □ (button 3): グリッパ開   × (button 0): グリッパ閉 (R1 を離した状態で、1秒)
+#   グリッパの最大開度は gripper_open の positions で決まる (L1 の微調整もここまで)。
+# omx_f は5自由度で base 軸まわりの回転指定は直感に合わないため、
+# 回転モード (mode_button) は使わず手首を関節で直接動かす。
+# 方向が逆なら axis_signs の符号を反転する。
+/**:
+  ros__parameters:
+    controllers_name:
+    - controller_cartesian
+    - controller_joints
+    - controller_poses
+    controller_cartesian:
+      groups_name: [arm]
+      arm:
+        end_effector_frame_name: end_effector_link
+        target_frame_name: arm_target_link
+        enable_button: 5
+        axes: [1, 0, 4]               # link0-frame x, y, z
+        axis_signs: [1.0, 1.0, 1.0]
+        linear_speed: 0.05            # m/s at full deflection
+        deadzone: 0.12
+
+    # 手首だけ関節で直接動かす (speed は 50 ms あたりの rad)。
+    controller_joints:
+      groups_name: [arm]
+      arm:
+        joints_name: [joint4, joint5]
+        joint4:
+          button: 4
+          fast_button: 6
+          axis: 4
+          axis_sign: 1
+          dominant_over: 3
+          speed: 0.03
+          fast_speed: 0.08
+        joint5:
+          button: 4
+          fast_button: 6
+          axis: 3
+          axis_sign: 1
+          dominant_over: 4
+          speed: 0.03
+          fast_speed: 0.08
+
+    # R1 を押している間は無効: Servo が同じ JTC に 50 Hz で流し続けるため、
+    # グリッパ指令も上書きされて途中で止まる。
+    controller_poses:
+      time_from_start: 3.0
+      poses:
+        poses_name:
+        - home_pose
+        - gripper_open
+        - gripper_close
+        home_pose:
+          button: 1
+          groups_name:
+          - arm
+          arm:
+            joints_name: [joint1, joint2, joint3, joint4, joint5]
+            positions: [0.0, -1.57, 1.57, 1.57, 0.0]
+        gripper_open:
+          button: 3
+          time_from_start: 1.0
+          groups_name:
+          - gripper
+          gripper:
+            joints_name: [gripper_joint_1]
+            positions: [0.6]              # 1.0 (SRDF の open) は開きすぎ
+        gripper_close:
+          button: 0
+          time_from_start: 1.0
+          groups_name:
+          - gripper
+          gripper:
+            joints_name: [gripper_joint_1]
+            positions: [0.0]
+      # L1 + 左スティック上下で gripper_close <-> gripper_open の間を連続的に動かす。
+      blends:
+        blends_name:
+        - grip
+        grip:
+          from: gripper_close
+          to: gripper_open
+          enable_button: 4
+          axis: 1
+          axis_sign: 1
+          speed: 0.6
