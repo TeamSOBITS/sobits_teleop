@@ -1,0 +1,34 @@
+# MoveIt Servo + keyboard (use_moveit:=true use_servo:=true device:=keyboard)
+#
+# Same path as Quest: while the deadman is held, the sticks move the target TF
+# (target_frame_name) and servo_target_bridge streams it to Servo as a pose.
+#   button 7: deadman (hold to move; the target starts on the EE)
+#   button 1: translation <-> rotation (with the deadman released)
+#   button 2: next arm (with the deadman released)
+/**:
+  ros__parameters:
+    controllers_name:
+    - controller_cartesian
+    controller_cartesian:
+      select_button: 2
+      groups_name: [arm_right, arm_left]
+      arm_right:
+        end_effector_frame_name: hand_right_end_effector_link
+        target_frame_name: right_target_link
+        enable_button: 7
+        mode_button: 1
+        axes: [0, 1, 3]               # base-frame x, y, z
+        axis_signs: [1.0, 1.0, 1.0]
+        linear_speed: 0.06            # m/s at full deflection
+        angular_speed: 0.25           # rad/s at full deflection
+        deadzone: 0.12
+      arm_left:
+        end_effector_frame_name: hand_left_end_effector_link
+        target_frame_name: left_target_link
+        enable_button: 7
+        mode_button: 1
+        axes: [0, 1, 3]               # base-frame x, y, z
+        axis_signs: [1.0, 1.0, 1.0]
+        linear_speed: 0.06            # m/s at full deflection
+        angular_speed: 0.25           # rad/s at full deflection
+        deadzone: 0.12
