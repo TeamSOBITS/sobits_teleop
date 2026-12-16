@@ -23,6 +23,9 @@ Per-robot, always loaded, shared by every device.
       base_frame: base_footprint    # frame all tracking resolves in
       joint_states_topic: joint_states
       cmd_vel_topic: cmd_vel
+      # optional, for stacks outside <robot_name> (e.g. omx_f):
+      # robot_description_node: /robot_state_publisher   # default: robot_state_publisher (relative)
+      # move_group_node: /move_group                     # default: /<robot_name>/move_group
       joint_trajectory_topic:       # one entry per joint group
         head:  head_position_controller/joint_trajectory
         body:  body_position_controller/joint_trajectory
@@ -226,9 +229,10 @@ controller_cartesian:
     deadzone: 0.12
 ```
 
-The servo launcher takes arm identity from `{device}_servo.yaml`, then
-`{device}.yaml`, then `quest.yaml` (first with a cartesian arm); the plan
-launcher always reads `quest.yaml`. Both read `controller_cartesian.groups_name` to decide
+The servo launcher reads arm identity from exactly the device yaml the node
+loads (`sobits_teleop.launch.py` passes it as `device_config`) and counts a
+group as an arm only with `end_effector_frame_name` plus `controller_frame_name`
+or `axes` — the node's own rule. The plan launcher always reads `quest.yaml`. Both read `controller_cartesian.groups_name` to decide
 which arms to drive, so the list is count-agnostic — a one-arm robot just
 lists one group and needs no launcher change.
 

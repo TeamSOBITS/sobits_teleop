@@ -42,8 +42,8 @@ Meta Questのセットアップについては[こちら](https://github.com/Tea
 
 本パッケージは**ロボット非依存**です．ロボット固有の設定はすべて1つのconfigディレクトリ
 （`config/{robot_name}/`）にまとまっており，起動時に`robot_name:=<名前>`で選択します．
-SOBITSロボット（`sobit_home`、`sobit_pro`、`sobit_edu`、`sobit_mini`、`sobit_light`）用の
-configは同梱済みで，新しいロボットへの移植はこのディレクトリを作成するだけです —
+SOBITSロボット（`sobit_home`、`sobit_pro`、`sobit_edu`、`sobit_mini`、`sobit_light`）と
+ROBOTIS OpenMANIPULATOR `omx_f`用のconfigは同梱済みで，新しいロボットへの移植はこのディレクトリを作成するだけです —
 コードやlaunchの変更は不要です（[新しいロボットへの移植](#新しいロボットへの移植)参照）．
 
 対応入力デバイス：`ps4`、`ps5`、`quest`、`keyboard`
@@ -126,8 +126,9 @@ configは同梱済みで，新しいロボットへの移植はこのディレ�
 |---|---|
 | `common.yaml` | ジョイントコントローラとcmd_velのトピック名 |
 | `{device}.yaml` | 使用するデバイスのボタン・軸マッピング |
+| `{device}_servo.yaml` | `use_moveit:=true use_servo:=true`時に`{device}.yaml`の代わりに使うPS4/キーボード用マッピング |
 | `arm_backend_plan.yaml` | Plan-and-replaceアーム追跡バックエンドのチューニング（Quest使用時のみ） |
-| `arm_backend_servo.yaml` | MoveIt Servoアーム追跡バックエンドのチューニング（Quest使用時のみ） |
+| `arm_backend_servo.yaml` | MoveIt Servoアーム追跡バックエンドのチューニング（Quest / PS4 / キーボード） |
 | `arm_scale_calibrator.yaml` | アームリーチキャリブレーションパラメータ（Quest使用時のみ） |
 
 **アームの構成情報**（アームの一覧・planning group・目標/エンドエフェクタのフレーム・
@@ -149,6 +150,11 @@ configは同梱済みで，新しいロボットへの移植はこのディレ�
         arm_left:  arm_left_position_controller/joint_trajectory
         arm_right: arm_right_position_controller/joint_trajectory
       cmd_vel_topic: cmd_vel
+      # 任意．<robot_name>名前空間の外でスタックが動くロボット用（例: omx_f）．
+      # 既定値: base_footprint / robot_state_publisher / /<robot_name>/move_group
+      # base_frame: link0
+      # robot_description_node: /robot_state_publisher
+      # move_group_node: /move_group
 
     # 台車の上限 [m/s, rad/s]．controller_velocityのscaleはこれに対する割合．
     base_max_speed:
@@ -309,7 +315,7 @@ controller_poses:
 | `joystick_device` | `/dev/input/js0` | ジョイスティックデバイスパス（PS4/PS5のみ） |
 | `ros_ip` | `0.0.0.0` | Quest TCP接続用のPC IPアドレス |
 | `use_ds4drv` | `True` | `ds4drv`を同時起動する（PS4のみ） |
-| `use_moveit` | `false` | アーム追跡バックエンドを起動する（Questのみ） |
+| `use_moveit` | `false` | アーム追跡バックエンドを起動する（plan: Questのみ，Servo: Quest / PS4 / キーボード） |
 | `use_servo` | `false` | Plan-and-replaceの代わりにMoveIt Servoバックエンドを使用する（`use_moveit:=true`が必要） |
 | `use_sim_time` | `false` | シミュレーション時刻を使用する（Gazebo） |
 
@@ -384,7 +390,7 @@ ros2 launch sobits_teleop sobits_teleop.launch.py \
   use_servo:=true        # 省略するとPlan-and-replaceバックエンド
 ```
 
-両launcherは`launch/include/`にあり，アーム構成を`quest.yaml`/`common.yaml`から
+両launcherは`launch/include/`にあり，アーム構成をデバイスyaml（`quest.yaml`または`{device}_servo.yaml`）/`common.yaml`から
 注入するため，バックエンドのconfigはチューニングのみです．
 
 #### Plan-and-replaceのチューニング — `config/{robot_name}/arm_backend_plan.yaml`
@@ -529,7 +535,7 @@ servo_bridge:
 `servo_node`を上書きすればそれに追従します．特定のアームだけ変えたい場合は
 `servo_bridge.{arm_name}.*`に直接キーを書けば，テンプレートより優先されます．
 
-ターゲットフレームとエンドエフェクタフレームはここに含めません．`quest.yaml`が
+ターゲットフレームとエンドエフェクタフレームはここに含めません．デバイスyamlが
 それらの定義元であり，servoのlauncherがbridgeへ転送するため，定義は一箇所です．
 bridgeを単体起動した場合はC++側の既定値が使われます．
 
@@ -615,7 +621,7 @@ controller_cartesian:
 `use_moveit:=true use_servo:=true device:=ps4|keyboard`では`{device}.yaml`の代わりに
 `{device}_servo.yaml`を読み込みます．`axes`を持ち`controller_frame_name`を持たない
 グループは，同じtarget TFをスティックで動かします．enableを押すとtargetが
-エンドエフェクタに合わせられ，スティックで`base_footprint`上の速度として移動します．
+エンドエフェクタに合わせられ，スティックで`robot_topic_name.base_frame`（既定`base_footprint`）上の速度として移動します．
 あとはQuestと同じく`servo_target_bridge`がposeとしてServoへ送ります．
 
 ```yaml

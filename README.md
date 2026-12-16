@@ -43,7 +43,8 @@ For Meta Quest setup instructions, please refer to [this repository](https://git
 The package is **robot-agnostic**: everything robot-specific lives in one
 config directory (`config/{robot_name}/`), selected at launch with
 `robot_name:=<name>`. Ready-made configs are provided for the SOBITS robots
-(`sobit_home`, `sobit_pro`, `sobit_edu`, `sobit_mini`, `sobit_light`); porting
+(`sobit_home`, `sobit_pro`, `sobit_edu`, `sobit_mini`, `sobit_light`), plus
+ROBOTIS OpenMANIPULATOR `omx_f`; porting
 to a new robot means writing that directory — no code or launch changes
 (see [Porting to a New Robot](#porting-to-a-new-robot)).
 
@@ -127,8 +128,9 @@ is the only robot-specific part of the package:
 |---|---|
 | `common.yaml` | Topic names, loop rate and base speed limits |
 | `{device}.yaml` | Button/axis mappings for the selected input device |
+| `{device}_servo.yaml` | PS4/keyboard mappings used instead of `{device}.yaml` with `use_moveit:=true use_servo:=true` |
 | `arm_backend_plan.yaml` | Plan-and-replace arm-tracking backend tuning (Quest only) |
-| `arm_backend_servo.yaml` | MoveIt Servo arm-tracking backend tuning (Quest only) |
+| `arm_backend_servo.yaml` | MoveIt Servo arm-tracking backend tuning (Quest / PS4 / keyboard) |
 | `arm_scale_calibrator.yaml` | Arm reach calibration parameters (Quest only) |
 
 The **arm identity** — which arms exist, their planning groups, target/EE
@@ -152,6 +154,11 @@ robot-independent.
         arm_left:  arm_left_position_controller/joint_trajectory
         arm_right: arm_right_position_controller/joint_trajectory
       cmd_vel_topic: cmd_vel
+      # Optional, for robots whose stack runs outside the <robot_name> namespace
+      # (e.g. omx_f). Defaults: base_footprint / robot_state_publisher / /<robot_name>/move_group
+      # base_frame: link0
+      # robot_description_node: /robot_state_publisher
+      # move_group_node: /move_group
 
     # Base limits [m/s, rad/s]; controller_velocity scales are fractions of these.
     base_max_speed:
@@ -315,7 +322,7 @@ All options are passed as CLI arguments — no need to edit the launch file.
 | `joystick_device` | `/dev/input/js0` | Joystick device path (PS4/PS5 only) |
 | `ros_ip` | `0.0.0.0` | PC IP address for Quest TCP connection |
 | `use_ds4drv` | `True` | Launch `ds4drv` alongside (PS4 only) |
-| `use_moveit` | `false` | Launch an arm-tracking backend (Quest only) |
+| `use_moveit` | `false` | Launch an arm-tracking backend (plan: Quest only; Servo: Quest / PS4 / keyboard) |
 | `use_servo` | `false` | Pick the MoveIt Servo backend instead of plan-and-replace (requires `use_moveit:=true`) |
 | `use_sim_time` | `false` | Use simulation clock (Gazebo) |
 
@@ -392,7 +399,7 @@ ros2 launch sobits_teleop sobits_teleop.launch.py \
 ```
 
 Both launchers live in `launch/include/` and inject the arm identity from
-`quest.yaml` / `common.yaml`, so the backend configs are tuning-only.
+the device yaml (`quest.yaml` or `{device}_servo.yaml`) / `common.yaml`, so the backend configs are tuning-only.
 
 #### Plan-and-replace tuning — `config/{robot_name}/arm_backend_plan.yaml`
 
@@ -544,7 +551,7 @@ it follows a `servo_node` override. A single arm can still be handled by
 setting the key directly under `servo_bridge.{arm_name}.*`, which wins over
 the template.
 
-The target and end-effector frames are **not** listed here: `quest.yaml` owns
+The target and end-effector frames are **not** listed here: the device yaml owns
 them and the servo launcher forwards them to the bridge, so they are defined
 once. The C++ defaults still cover them when the bridge runs standalone.
 
@@ -636,7 +643,7 @@ With `use_moveit:=true use_servo:=true device:=ps4|keyboard` the node loads
 `{device}_servo.yaml` instead of `{device}.yaml`. A group with `axes` and no
 `controller_frame_name` drives the same target TF from the sticks: holding the
 enable latches the target onto the end effector, and the sticks move it as a
-velocity in `base_footprint`. `servo_target_bridge` then streams it to Servo as
+velocity in `robot_topic_name.base_frame` (default `base_footprint`). `servo_target_bridge` then streams it to Servo as
 a pose, exactly as with Quest.
 
 ```yaml
