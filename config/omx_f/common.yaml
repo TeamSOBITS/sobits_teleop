@@ -1,0 +1,27 @@
+# OpenMANIPULATOR omx_f (ROBOTIS open_manipulator)
+#
+# omx_f の各ノードは root 名前空間で動くため、topic とノード名は絶対名で指定する
+# (sobits_teleop 自身は /omx_f 名前空間で起動される)。
+#
+# 想定 bringup: omx_f_follower_ai.launch.py
+#   arm_controller (JTC) が joint1-5 + gripper_joint_1 を持ち、
+#   /arm_controller/joint_trajectory は /leader/joint_trajectory に remap されている。
+#
+# omx_f.launch.py を使う場合:
+#   arm/gripper を /arm_controller/joint_trajectory に変更し、
+#   gripper は GripperActionController (topic 無し) なので ps4.yaml の gripper 系を無効化すること。
+/**:
+  ros__parameters:
+    teleop_rate_hz: 50.0
+    robot_topic_name:
+      robot_description_node: /robot_state_publisher
+      # Servo target TF is published in this frame (omx_f has no base_footprint).
+      base_frame: link0
+      # omx_f_moveit.launch.py runs move_group in the root namespace, not /omx_f.
+      move_group_node: /move_group
+      joint_states_topic: /joint_states
+      # omx_f has no base; sobits_teleop always creates this publisher, so it must be non-empty.
+      cmd_vel_topic: cmd_vel
+      joint_trajectory_topic:
+        arm: /leader/joint_trajectory
+        gripper: /leader/joint_trajectory
