@@ -630,6 +630,34 @@ named joints, while `controller_cartesian` gives an arm a pose to solve for. Bot
 arm-backend launchers read `controller_cartesian.groups_name` to pick the arms
 they drive.
 
+#### Cartesian groups (PS4 / keyboard + Servo)
+
+With `use_moveit:=true use_servo:=true device:=ps4|keyboard` the node loads
+`{device}_servo.yaml` instead of `{device}.yaml`. A group with `axes` and no
+`controller_frame_name` drives the same target TF from the sticks: holding the
+enable latches the target onto the end effector, and the sticks move it as a
+velocity in `base_footprint`. `servo_target_bridge` then streams it to Servo as
+a pose, exactly as with Quest.
+
+```yaml
+controller_cartesian:
+  select_button: 3                # optional: next arm (enable released)
+  groups_name: [arm_right, arm_left]
+  arm_right:
+    end_effector_frame_name: hand_right_end_effector_link
+    target_frame_name: right_target_link
+    enable_button: 6              # or enable_axis; hold to move
+    mode_button: 2                # translation <-> rotation (enable released)
+    axes: [0, 1, 3]               # base-frame x, y, z
+    axis_signs: [1.0, 1.0, 1.0]
+    linear_speed: 0.06            # m/s at full deflection
+    angular_speed: 0.25           # rad/s at full deflection
+    deadzone: 0.12
+```
+
+The target never leads the measured end effector by more than 5 cm / 0.3 rad,
+so an arm stuck at a limit does not lunge when the enable is released.
+
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 ---

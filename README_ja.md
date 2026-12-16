@@ -610,6 +610,33 @@ controller_cartesian:
 アームバックエンドのlauncherも`controller_cartesian.groups_name`から対象アームを
 決定します．
 
+#### Cartesianグループ（PS4 / キーボード + Servo）
+
+`use_moveit:=true use_servo:=true device:=ps4|keyboard`では`{device}.yaml`の代わりに
+`{device}_servo.yaml`を読み込みます．`axes`を持ち`controller_frame_name`を持たない
+グループは，同じtarget TFをスティックで動かします．enableを押すとtargetが
+エンドエフェクタに合わせられ，スティックで`base_footprint`上の速度として移動します．
+あとはQuestと同じく`servo_target_bridge`がposeとしてServoへ送ります．
+
+```yaml
+controller_cartesian:
+  select_button: 3                # 任意: アーム切替（enable離し時）
+  groups_name: [arm_right, arm_left]
+  arm_right:
+    end_effector_frame_name: hand_right_end_effector_link
+    target_frame_name: right_target_link
+    enable_button: 6              # またはenable_axis; 押している間動く
+    mode_button: 2                # 並進 <-> 回転（enable離し時）
+    axes: [0, 1, 3]               # base座標のx, y, z
+    axis_signs: [1.0, 1.0, 1.0]
+    linear_speed: 0.06            # 最大倒し時 m/s
+    angular_speed: 0.25           # 最大倒し時 rad/s
+    deadzone: 0.12
+```
+
+targetは実際のエンドエフェクタから5 cm / 0.3 rad以上先行しないため，
+リミットで止まったアームがenableを離した瞬間に跳ねることはありません．
+
 <p align="right">(<a href="#readme-top">上に戻る</a>)</p>
 
 ---

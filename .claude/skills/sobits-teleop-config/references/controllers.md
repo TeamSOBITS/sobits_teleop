@@ -204,7 +204,31 @@ controller_cartesian:
 A group here is recognised by having `end_effector_frame_name`; without it the
 group is reported and skipped.
 
-Both arm-backend launchers read `controller_cartesian.groups_name` to decide
+**Stick-driven variant (PS4/keyboard + Servo).** A group with `axes` and no
+`controller_frame_name` integrates the target from the sticks instead of a
+tracked controller, through the same target-TF / `moveit_track_enabled` path.
+It lives in `{device}_servo.yaml`, which the launcher loads instead of
+`{device}.yaml` when `use_moveit:=true use_servo:=true`:
+
+```yaml
+controller_cartesian:
+  select_button: 3            # optional: cycle arms (enable released); omit = all live
+  groups_name: [arm_right, arm_left]
+  arm_right:
+    end_effector_frame_name: hand_right_end_effector_link
+    target_frame_name: right_target_link
+    enable_button: 6          # or enable_axis — one is required (deadman)
+    mode_button: 2            # translation <-> rotation (enable released)
+    axes: [0, 1, 3]           # base-frame x, y, z
+    axis_signs: [1.0, 1.0, 1.0]
+    linear_speed: 0.06        # m/s
+    angular_speed: 0.25       # rad/s
+    deadzone: 0.12
+```
+
+The servo launcher takes arm identity from `{device}_servo.yaml`, then
+`{device}.yaml`, then `quest.yaml` (first with a cartesian arm); the plan
+launcher always reads `quest.yaml`. Both read `controller_cartesian.groups_name` to decide
 which arms to drive, so the list is count-agnostic — a one-arm robot just
 lists one group and needs no launcher change.
 
