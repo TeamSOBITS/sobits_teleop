@@ -93,10 +93,16 @@ class HandRetargetNode(Node):
         zero = [0.0, 0.0, 0.0]
         align_rpy = rules_cfg.get('floating_mount_rpy', {}).get(side, zero) if self.floating else zero
         align_xyz = rules_cfg.get('floating_mount_xyz', {}).get(side, zero) if self.floating else zero
+        # floating_inward_deg: the hand tilted about the wrist y axis, fingers toward the palm (inward with the palms
+        # facing each other), before the mount offset
+        # floating_outward_m: shifted out of the back of the hand (outward with the palms facing each other)
+        inward = np.radians(rules_cfg.get('floating_inward_deg', 0.0)) if self.floating else 0.0
+        outward = rules_cfg.get('floating_outward_m', 0.0) if self.floating else 0.0
         self.offset = transform(
             p('wrist_offset_xyz', zero).value,
             rpy_to_matrix(*p('wrist_offset_rpy', zero).value),
-        ) @ transform(align_xyz, rpy_to_matrix(*align_rpy))
+        ) @ transform([0.0, 0.0, outward], rpy_to_matrix(0.0, inward, 0.0)) @ transform(
+            align_xyz, rpy_to_matrix(*align_rpy))
         float_alpha = p('float_alpha', 0.5).value
         self.float_filter = LowPass(float_alpha)
         self.pose_filter = PoseFilter(float_alpha)
@@ -105,10 +111,12 @@ class HandRetargetNode(Node):
         self.input = p('input', 'hand').value
         self.base_frame = p('base_frame', 'base_footprint').value
         self.controller_frame = p('controller_frame', f'{side}_controller_odom').value
+        # floating_controller_rpy (hand config): the hand on a held controller, e.g. pitched to face forward
+        ctl_rpy = rules_cfg.get('floating_controller_rpy', zero) if self.floating else zero
         self.controller_offset = transform(
             p('controller_offset_xyz', [0.0, 0.0, 0.0]).value,
             rpy_to_matrix(*p('controller_offset_rpy', [0.0, 0.0, 0.0]).value),
-        )
+        ) @ transform(zero, rpy_to_matrix(*ctl_rpy))
         self.controller, self.controller_stamp = None, 0.0
 
         self.cmd_pub = self.create_publisher(

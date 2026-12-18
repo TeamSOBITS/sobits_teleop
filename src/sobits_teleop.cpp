@@ -847,8 +847,10 @@ void SOBITSTeleop::load_parameters()
     }
   }
 
+  // Blends step from the measured joints and clamp to the URDF limits, so they need both too
+  // (the floating rigs have blends and no joint mappings).
   requires_joint_states_ = !joint_mappings_.empty() || has_cartesian_groups_ ||
-    !quest_tracked_groups_.empty();
+    !quest_tracked_groups_.empty() || !pose_blends_.empty();
 
   report_config_summary();
 
