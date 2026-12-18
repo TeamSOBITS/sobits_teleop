@@ -400,7 +400,7 @@ ros2 launch sobits_teleop sobits_teleop.launch.py \
 #### Floating end effectors in simulation (`en02_op_floating`, `yubi_floating`)
 
 Data collection without a robot: EN02-OP or YUBI hands and a head camera that follow the Quest. Each hand package has
-its rig (`<hand>_floating`, the namespace and the Quest app profile "End effector only (<hand>)"), started like any
+its rig (`<hand>_floating`, the namespace and the Quest app's hands-only profile "<HAND>"), started like any
 robot by its own `sim_minimal.launch.py` (world and rig together, any simulator); teleop then drives it.
 
 ```sh
