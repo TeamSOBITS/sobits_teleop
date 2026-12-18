@@ -13,7 +13,7 @@ joints:
 # Per build (yubi_model): joint values replacing the ones above (yubi_finger_open of the lab / official build).
 variants:
   lab: {right_finger_joint: {open: 0.94}}
-  official: {right_finger_joint: {open: 0.7854}}
+  official: {right_finger_joint: {open: 0.7854, close: -0.10}}   # close: pad tips meet (yubi_finger_closed)
 # Controller presets (sobits_teleop Joy poses; the device yaml binds the buttons): positions per joint, without
 # joint_prefix; open / close name the joint's own open / close value above (after the variant).
 poses:
