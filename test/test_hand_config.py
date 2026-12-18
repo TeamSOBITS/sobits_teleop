@@ -35,7 +35,7 @@ def test_yubi_left_keeps_the_bindings_and_drops_the_spread_jog():
     p = _fit({'left': 'yubi', 'right': 'en02_op'})
     assert _pose(p, 'hand_left_open', 'hand_left') == {'joints_name': ['left_right_finger_joint'],
                                                         'positions': [0.94]}
-    assert _pose(p, 'hand_left_close', 'hand_left')['positions'] == [0.0]
+    assert _pose(p, 'hand_left_close', 'hand_left')['positions'] == [-0.115]   # pad tips meet
     assert 'hand_left_grip' in p['controller_poses']['blends']['blends_name']
     assert 'hand_left' not in p['controller_joints'].get('groups_name', [])
     assert 'hand_right' in p['controller_joints']['groups_name']

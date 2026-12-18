@@ -68,7 +68,8 @@ def test_en02_mode_switch_moves_only_the_switching_gear():
 
 
 @pytest.mark.parametrize(
-    'dist,expected', [(0.10, 0.94), (0.085, 0.94), (0.05, 0.94 * 0.5), (0.01, 0.0)]
+    # pinch range [0.025, 0.085] m -> close -0.115 (pad tips meet) .. open 0.94
+    'dist,expected', [(0.10, 0.94), (0.085, 0.94), (0.055, -0.115 + 0.5 * 1.055), (0.01, -0.115)]
 )
 def test_yubi_pinch_distance_maps_linearly(dist, expected):
     p = np.zeros((26, 3))
