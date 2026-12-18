@@ -8,8 +8,15 @@ floating_mount_rpy: {right: [-1.5708, 0.0, 0.0], left: [1.5708, 0.0, 0.0]}
 # Mount 7 cm toward the fingertips: puts the TCP (52 mm ahead of the mount) at the operator's pinch point along the
 # fingers (thumb/index midpoint measured 0.12 m ahead of the wrist, Quest hand tracking, open pre-grasp).
 floating_mount_xyz: {right: [0.07, 0.0, 0.0], left: [0.07, 0.0, 0.0]}
+# Gripper tilted 45 deg toward the palm (inward), easier to reach objects ahead with the palms facing each other.
+floating_inward_deg: 45.0
+# and 4 cm out of the back of the hand (outward), so the grippers sit beside the hands, not inside them.
+floating_outward_m: 0.04
+# Controller input: pitched 90 deg forward about y, so the gripper faces ahead of a controller held as usual.
+floating_controller_rpy: [0.0, 1.5708, 0.0]
 joints:
-  right_finger_joint: {source: pinch, range: [0.015, 0.085], open: 0.94, close: 0.0}
+  # pinch range: hand tracking rarely reports the tips closer than about 2.5 cm, so that is full close
+  right_finger_joint: {source: pinch, range: [0.025, 0.085], open: 0.94, close: -0.115}   # close: pad tips meet
 # Per build (yubi_model): joint values replacing the ones above (yubi_finger_open of the lab / official build).
 variants:
   lab: {right_finger_joint: {open: 0.94}}

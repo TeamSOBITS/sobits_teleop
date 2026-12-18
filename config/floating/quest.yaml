@@ -6,7 +6,7 @@
     - controller_poses
     - controller_joints
     controller_poses:
-      time_from_start: 3.0
+      time_from_start: 0.3   # one-press open / close: full stroke in 0.3 s (finger servo limit ~0.2 s)
       poses:
         poses_name:
         - initial_pose
