@@ -126,7 +126,7 @@ is the only robot-specific part of the package:
 | File | Purpose |
 |---|---|
 | `common.yaml` | Topic names, loop rate and base speed limits |
-| `{device}.yaml` | Button/axis mappings for the selected input device |
+| `{device}.yaml` | Button/axis mappings for the selected input device (`ps5` falls back to `ps4.yaml` when the robot has no `ps5.yaml`) |
 | `arm_backend_plan.yaml` | Plan-and-replace arm-tracking backend tuning (Quest only) |
 | `arm_backend_servo.yaml` | MoveIt Servo arm-tracking backend tuning (Quest only) |
 | `arm_scale_calibrator.yaml` | Arm reach calibration parameters (Quest only) |
@@ -342,10 +342,10 @@ All options are passed as CLI arguments — no need to edit the launch file.
 | Argument | Default | Description |
 |---|---|---|
 | `robot_name` | `sobit_home` | Robot name — selects the config directory |
-| `device` | `ps4` | Input device: `ps4`, `ps5`, `quest`, `keyboard` (`ps5` needs a `config/{robot_name}/ps5.yaml`; none ships yet) |
+| `device` | `ps4` | Input device: `ps4`, `ps5`, `quest`, `keyboard` (`ps5` = DualSense: loads `config/{robot_name}/ps5.yaml` if present, else `ps4.yaml`, see [PS4 / PS5](#ps4--ps5)) |
 | `joystick_device` | `/dev/input/js0` | Joystick device path (PS4/PS5 only) |
 | `ros_ip` | `127.0.0.1` | `ROS_IP` of the Quest TCP endpoint (`ros_tcp_endpoint`); the default suits USB (the launch runs `adb reverse tcp:10000 tcp:10000`), pass the PC's IP for Wi-Fi |
-| `use_ds4drv` | `false` | Launch `ds4drv` alongside (PS4/PS5 only) |
+| `use_ds4drv` | `false` | Launch `ds4drv` alongside (PS4 only; ds4drv does not support the DualSense, so `ps5` ignores it) |
 | `use_moveit` | `false` | Launch an arm-tracking backend (Quest only) |
 | `use_servo` | `false` | Pick the MoveIt Servo backend instead of plan-and-replace (requires `use_moveit:=true`) |
 | `use_sim_time` | `false` | Use simulation clock (any simulator) |
@@ -375,8 +375,14 @@ The floating rigs add `floating_input`, `hand_roll`, `record`, `record_directory
       robot_name:=sobit_home \
       device:=ps4
     ```
+   A DualSense (PS5) uses `device:=ps5`. On Linux ≥ 5.12 its kernel driver (`hid-playstation`) gives the same
+   joy button/axis layout as the DualShock 4 (`hid-sony`), so a robot without its own `ps5.yaml` loads `ps4.yaml`
+   (the launch prints one line saying so).
 
 > [!Note]
+> The `ps4.yaml` mappings follow the kernel layout (buttons 0–3 = ×, ○, △, □; axes 0/1 left stick, 3/4 right stick,
+> 2/5 L2/R2). `ds4drv`'s virtual joystick orders buttons and axes differently (□ = 0, × = 1, right stick on axes 2/5),
+> so with `use_ds4drv:=true` point `joystick_device` at the kernel device and check it in `jstest-gtk`.
 > When using `ds4drv` inside a Docker container, mount `/dev/input/` and `/run/udev` into the container.
 
 #### Meta Quest

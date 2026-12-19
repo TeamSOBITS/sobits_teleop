@@ -74,6 +74,18 @@ def _make_hand_retarget(context, *args, **kwargs):
     ) for side in _retarget_sides(context) if hands[side] != 'none']
 
 
+def _device_yaml(cfg_dir, device):
+    """config/<robot>/<device>.yaml; ps5 without its own file uses ps4.yaml (same joy layout under the kernel's
+    hid-playstation / hid-sony drivers)."""
+    path = os.path.join(cfg_dir, f'{device}.yaml')
+    if device == 'ps5' and not os.path.exists(path):
+        robot = os.path.basename(cfg_dir)
+        print(f'[sobits_teleop] no config/{robot}/ps5.yaml; device ps5 uses config/{robot}/ps4.yaml '
+              '(DualSense and DualShock 4 share the joy layout)')
+        return os.path.join(cfg_dir, 'ps4.yaml')
+    return path
+
+
 def _make_teleop_node(context, *args, **kwargs):
     pkg_name = 'sobits_teleop'
     robot_name = LaunchConfiguration('robot_name').perform(context)
@@ -83,7 +95,7 @@ def _make_teleop_node(context, *args, **kwargs):
     cfg_dir = os.path.join(get_package_share_directory(pkg_name), 'config',
                            'floating' if floating else robot_name)
     common_yaml = os.path.join(cfg_dir, 'common.yaml')
-    device_yaml = os.path.join(cfg_dir, f'{device}.yaml')
+    device_yaml = _device_yaml(cfg_dir, device)
 
     sides = [] if floating else _retarget_sides(context)
     hands = _hands(context)
@@ -144,7 +156,8 @@ def generate_launch_description():
     declare_device_cmd = DeclareLaunchArgument(
         'device',
         default_value='ps4',
-        description='Input device type: ps4, quest, keyboard'
+        description='Input device type: ps4, ps5 (DualSense; uses ps4.yaml unless the robot has ps5.yaml), '
+                    'quest, keyboard'
     )
     declare_joystick_device_cmd = DeclareLaunchArgument(
         'joystick_device',
@@ -159,7 +172,7 @@ def generate_launch_description():
     declare_use_ds4drv_cmd = DeclareLaunchArgument(
         'use_ds4drv',
         default_value='false',
-        description='Whether to launch ds4drv for PS4 controller support'
+        description='Whether to launch ds4drv alongside a PS4 controller (DualShock 4 only; ignored for ps5)'
     )
     declare_use_sim_time_cmd = DeclareLaunchArgument(
         'use_sim_time',

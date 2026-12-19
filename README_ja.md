@@ -125,7 +125,7 @@ configは同梱済みで，新しいロボットへの移植はこのディレ�
 | ファイル | 役割 |
 |---|---|
 | `common.yaml` | トピック名，ループ周期，台車の速度上限 |
-| `{device}.yaml` | 使用するデバイスのボタン・軸マッピング |
+| `{device}.yaml` | 使用するデバイスのボタン・軸マッピング（`ps5`はロボットに`ps5.yaml`がなければ`ps4.yaml`を使う） |
 | `arm_backend_plan.yaml` | Plan-and-replaceアーム追跡バックエンドのチューニング（Quest使用時のみ） |
 | `arm_backend_servo.yaml` | MoveIt Servoアーム追跡バックエンドのチューニング（Quest使用時のみ） |
 | `arm_scale_calibrator.yaml` | アームリーチキャリブレーションパラメータ（Quest使用時のみ） |
@@ -336,10 +336,10 @@ infoログを1行出して従来どおり`common.yaml`を使うため，それ�
 | 引数 | デフォルト | 説明 |
 |---|---|---|
 | `robot_name` | `sobit_home` | ロボット名（configディレクトリの選択に使用） |
-| `device` | `ps4` | 入力デバイス：`ps4`、`ps5`、`quest`、`keyboard`（`ps5`には`config/{robot_name}/ps5.yaml`が必要．現在同梱なし） |
+| `device` | `ps4` | 入力デバイス：`ps4`、`ps5`、`quest`、`keyboard`（`ps5` = DualSense：`config/{robot_name}/ps5.yaml`があればそれを，なければ`ps4.yaml`を読む．[PS4 / PS5](#ps4--ps5)参照） |
 | `joystick_device` | `/dev/input/js0` | ジョイスティックデバイスパス（PS4/PS5のみ） |
 | `ros_ip` | `127.0.0.1` | QuestのTCPエンドポイント（`ros_tcp_endpoint`）の`ROS_IP`．既定値はUSB接続用（launchが`adb reverse tcp:10000 tcp:10000`を実行），Wi-Fi接続ではPCのIPを指定 |
-| `use_ds4drv` | `false` | `ds4drv`を同時起動する（PS4/PS5のみ） |
+| `use_ds4drv` | `false` | `ds4drv`を同時起動する（PS4のみ．ds4drvはDualSense非対応のため`ps5`では無視） |
 | `use_moveit` | `false` | アーム追跡バックエンドを起動する（Questのみ） |
 | `use_servo` | `false` | Plan-and-replaceの代わりにMoveIt Servoバックエンドを使用する（`use_moveit:=true`が必要） |
 | `use_sim_time` | `false` | シミュレーション時刻を使用する（シミュレータ共通） |
@@ -369,8 +369,13 @@ infoログを1行出して従来どおり`common.yaml`を使うため，それ�
       robot_name:=sobit_home \
       device:=ps4
     ```
+   DualSense（PS5）は`device:=ps5`．Linux 5.12以降のカーネルドライバ（`hid-playstation`）はDualShock 4（`hid-sony`）と
+   同じjoyのボタン・軸配置になるため，`ps5.yaml`のないロボットでは`ps4.yaml`を読む（launchがその旨を1行表示する）．
 
 > [!Note]
+> `ps4.yaml`のマッピングはカーネルの配置に従う（ボタン0–3 = ×，○，△，□，軸0/1 左スティック，3/4 右スティック，2/5 L2/R2）．
+> `ds4drv`の仮想ジョイスティックはボタン・軸の順序が異なる（□ = 0，× = 1，右スティックは軸2/5）ため，
+> `use_ds4drv:=true`では`joystick_device`をカーネルのデバイスに向け，`jstest-gtk`で確認すること．
 > Dockerコンテナ内で`ds4drv`を使用する場合は、`/dev/input/`と`/run/udev`をマウントすること．
 
 #### Meta Quest

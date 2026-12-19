@@ -15,7 +15,8 @@ directory under `config/{robot_name}/` containing:
 | `common.yaml` | topics, loop rate, base speed limits | always |
 | `{device}.yaml` | the controllers, one file per input device | one at a time |
 
-`{device}` is `ps4`, `ps5`, `quest` or `keyboard`. **Exactly one device file
+`{device}` is `ps4`, `ps5`, `quest` or `keyboard` (`ps5` loads `ps4.yaml` when the
+robot has no `ps5.yaml`: same kernel joy layout). **Exactly one device file
 loads per run**, alongside `common.yaml`. That matters: two device files never
 conflict, so the same button number can mean different things in `ps4.yaml`
 and `keyboard.yaml`.

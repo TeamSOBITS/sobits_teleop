@@ -2,8 +2,8 @@
 Controller input drivers only — no teleop control node.
 
 Brings up the device layer that publishes /<robot_name>/joy for the chosen
-device (quest via ros_tcp_endpoint, ps4/ps5 via joy_linux + optional ds4drv,
-keyboard via keyboard_joy), including the Quest USB network setup.
+device (quest via ros_tcp_endpoint, ps4/ps5 via joy_linux with optional ds4drv
+for ps4, keyboard via keyboard_joy), including the Quest USB network setup.
 
 Shared by two consumers:
   * sobits_teleop.launch.py           (adds the teleop control node on top)
@@ -18,7 +18,6 @@ from launch.substitutions import (
     AndSubstitution,
     EqualsSubstitution,
     LaunchConfiguration,
-    NotSubstitution,
     OrSubstitution,
 )
 from launch_ros.actions import Node
@@ -29,13 +28,12 @@ def generate_launch_description() -> LaunchDescription:
     joystick_device = LaunchConfiguration('joystick_device')
     ros_ip = LaunchConfiguration('ros_ip')
 
+    # ds4drv drives the DualShock 4 only (it does not know the DualSense), so never for ps5
     ds4drv_cmd = ExecuteProcess(
         cmd=['ds4drv'],
         output='screen',
         condition=IfCondition(AndSubstitution(
-            OrSubstitution(
-                EqualsSubstitution(LaunchConfiguration('device'), 'ps4'),
-                EqualsSubstitution(LaunchConfiguration('device'), 'ps5')),
+            EqualsSubstitution(LaunchConfiguration('device'), 'ps4'),
             EqualsSubstitution(LaunchConfiguration('use_ds4drv'), 'true'))),
     )
 
@@ -73,40 +71,8 @@ def generate_launch_description() -> LaunchDescription:
             EqualsSubstitution(LaunchConfiguration('device'), 'quest')),
     )
 
-    # The Meta Quest app publishes hmd_odom/right_controller_odom/left_controller_odom
-    # under its own root frame "quest", which has no parent of its own — an entirely
-    # separate tree from the robot's. Bridge it onto base_footprint with an identity
-    # transform (same pattern as base_footprint_bridge in sobit_light_bringup, which
-    # connects the robot's frame_prefix-ed tree the same way), or sobits_teleop's TF
-    # lookups for Quest frames fail with "two or more unconnected trees".
-    quest_tf_bridge = Node(
-        package='tf2_ros',
-        executable='static_transform_publisher',
-        name='quest_tf_bridge',
-        namespace=robot_name,
-        arguments=['--frame-id', 'base_footprint', '--child-frame-id', 'quest'],
-        parameters=[{'use_sim_time': LaunchConfiguration('use_sim_time')}],
-        condition=IfCondition(EqualsSubstitution(LaunchConfiguration('device'), 'quest')),
-    )
-
-    # This build of the Meta Quest app publishes controller button/axis state
-    # to the hardcoded absolute topic "/sobit_home/joy" regardless of which
-    # robot_name is passed here — a property of the headset's own APK, not
-    # something quest_node or this launch file controls. Relay it onto
-    # "<robot_name>/joy", which sobits_teleop actually subscribes to, whenever
-    # targeting any robot other than sobit_home (which needs no relay, since
-    # its topic already matches).
-    quest_joy_relay = Node(
-        package='topic_tools',
-        executable='relay',
-        name='quest_joy_relay',
-        namespace=robot_name,
-        arguments=['/sobit_home/joy', 'joy'],
-        parameters=[{'use_sim_time': LaunchConfiguration('use_sim_time')}],
-        condition=IfCondition(AndSubstitution(
-            EqualsSubstitution(LaunchConfiguration('device'), 'quest'),
-            NotSubstitution(EqualsSubstitution(LaunchConfiguration('robot_name'), 'sobit_home')))),
-    )
+    # The Meta Quest app publishes hmd_odom / <side>_controller_odom on /tf under the robot profile's
+    # baseFrame (base_footprint) and Joy on /<robotNamespace>/joy, so no TF bridge or joy relay is needed.
 
     # keyboard node for keyboard teleop
     keyboard_node = Node(
@@ -151,7 +117,7 @@ def generate_launch_description() -> LaunchDescription:
             description='ROS IP for ros_tcp_endpoint (Meta Quest)'),
         DeclareLaunchArgument(
             'use_ds4drv', default_value='false',
-            description='Whether to launch ds4drv for PS4 controller support'),
+            description='Whether to launch ds4drv alongside a PS4 controller (DualShock 4 only; ignored for ps5)'),
         DeclareLaunchArgument(
             'use_sim_time', default_value='false',
             description='Use simulation clock'),
@@ -159,8 +125,6 @@ def generate_launch_description() -> LaunchDescription:
         ds4drv_cmd,
         joystick_node,
         quest_node,
-        quest_tf_bridge,
-        quest_joy_relay,
         keyboard_node,
         usb_network_setup_cmd,
     ])
