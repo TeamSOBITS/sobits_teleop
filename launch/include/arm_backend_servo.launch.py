@@ -89,6 +89,8 @@ def _fetch_move_group_params(context, *args, **kwargs):
     robot_name = LaunchConfiguration('robot_name').perform(context)
     use_sim_time_str = LaunchConfiguration('use_sim_time').perform(context)
     use_sim_time = use_sim_time_str.lower() in ('true', '1', 'yes')
+    # Optional yaml listed after arm_backend_servo.yaml for the servo nodes (per-caller tuning).
+    servo_params_file = LaunchConfiguration('servo_params_file').perform(context).strip()
 
     move_group_node_name = f'/{robot_name}/move_group'
 
@@ -268,6 +270,7 @@ def _fetch_move_group_params(context, *args, **kwargs):
             parameters=[
                 common_model_params,
                 servo_yaml,
+                *([servo_params_file] if servo_params_file else []),
                 {
                     'moveit_servo.move_group_name': arm,
                     'moveit_servo.command_out_topic': traj_topics[arm],
@@ -313,8 +316,15 @@ def generate_launch_description():
         description='Use simulation (Gazebo) clock'
     )
 
+    declare_servo_params_file_cmd = DeclareLaunchArgument(
+        'servo_params_file',
+        default_value='',
+        description='Extra servo-node params yaml over arm_backend_servo.yaml (empty = none)'
+    )
+
     return LaunchDescription([
         declare_robot_name_cmd,
         declare_use_sim_time_cmd,
+        declare_servo_params_file_cmd,
         OpaqueFunction(function=_fetch_move_group_params),
     ])
