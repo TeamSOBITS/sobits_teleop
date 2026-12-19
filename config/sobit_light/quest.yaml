@@ -25,8 +25,8 @@
         floor_ready_pose:
           button: 1
           groups_name:
-          - arm
-          arm:
+          - manipulator
+          manipulator:
             joints_name:
             - arm_shoulder_roll_joint
             - arm_shoulder_pitch_joint
@@ -44,9 +44,9 @@
         servo_ready_pose:
           button: 0                 # same button sobit_home uses for its initial_pose
           groups_name:
-          - arm
+          - manipulator
           - head
-          arm:
+          manipulator:
             joints_name:
             - arm_shoulder_roll_joint
             - arm_shoulder_pitch_joint
@@ -74,8 +74,8 @@
         hand_open:
           button: -1
           groups_name:
-          - hand
-          hand:
+          - end_effector
+          end_effector:
             joints_name:
             - hand_joint
             positions:
@@ -83,8 +83,8 @@
         hand_close:
           button: -1
           groups_name:
-          - hand
-          hand:
+          - end_effector
+          end_effector:
             joints_name:
             - hand_joint
             positions:

@@ -7,8 +7,8 @@
     controller_joints:
       groups_name:
       - head
-      - arm
-      - hand
+      - manipulator
+      - end_effector
       head:
         joints_name:
         - head_pitch_joint
@@ -27,7 +27,7 @@
           axis_sign: 1
           speed: 0.1
           fast_speed: 0.5
-      arm:
+      manipulator:
         joints_name:
         - arm_shoulder_roll_joint
         - arm_shoulder_pitch_joint
@@ -79,7 +79,7 @@
           fast_speed: 0.5
       # Gripper: hold key 5 and use a/d (axis 0) to jog hand_joint
       # (prismatic, metres per 50 ms tick; full travel is 0.047 m). d = close.
-      hand:
+      end_effector:
         joints_name:
         - hand_joint
         hand_joint:

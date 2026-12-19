@@ -309,7 +309,7 @@ pose you may put `joints_name`/`positions` directly under the pose and drop `gro
 ### Robot Descriptor
 
 When the robot ships a `<robot_name>.robot.yaml` (see `sobits_robot_descriptor`;
-currently `sobit_home`, `sobit_light` and the floating rigs `en02_op_floating` / `yubi_floating`), the launch reads it and overrides these node parameters,
+currently `sobit_home`, `sobit_light`, `sobit_pro` and the floating rigs `en02_op_floating` / `yubi_floating`), the launch reads it and overrides these node parameters,
 so the robot description package stays the single source of truth:
 
 | Parameter | Descriptor field |
@@ -330,6 +330,9 @@ count), otherwise the launch stops with the list of known names. The device YAML
 keeps its joint lists because they carry the per-joint bindings. The
 `controller_cartesian.<arm>` `end_effector_frame_name` / `target_frame_name` in
 `quest.yaml` must match the descriptor `ee` entry whose `control.group` is that arm.
+The `controller_cartesian` group name is also the MoveIt planning group (SRDF). Where it differs from the
+descriptor group, `common.yaml` keeps its `joint_trajectory_topic` entry: SOBIT LIGHT jogs `manipulator` /
+`end_effector` (descriptor) and tracks with `arm` (SRDF).
 
 The descriptor is optional. For robots without one (`sobit_mini`, `sobit_edu`, ...)
 the launch prints one info line and uses `common.yaml` as before, so those

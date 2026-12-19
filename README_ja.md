@@ -304,7 +304,7 @@ controller_poses:
 
 ### ロボットディスクリプタ
 
-ロボットが`<robot_name>.robot.yaml`を持つ場合（`sobits_robot_descriptor`参照，現在は`sobit_home`，`sobit_light`，フローティングリグ`en02_op_floating` / `yubi_floating`），
+ロボットが`<robot_name>.robot.yaml`を持つ場合（`sobits_robot_descriptor`参照，現在は`sobit_home`，`sobit_light`，`sobit_pro`，フローティングリグ`en02_op_floating` / `yubi_floating`），
 launchがそれを読み込み，次のノードパラメータを上書きします．ロボットの記述パッケージが唯一の情報源になります．
 
 | パラメータ | ディスクリプタの項目 |
@@ -324,6 +324,9 @@ launchがそのキー名を警告します．Questのアームバックエンド
 既知の名前を表示して起動を中止します．デバイスYAMLの関節リストは関節ごとの割り当てを持つため残します．
 `quest.yaml`の`controller_cartesian.<arm>`の`end_effector_frame_name`/`target_frame_name`は，
 `control.group`がそのアームである`ee`エントリと一致する必要があります．
+`controller_cartesian`のグループ名はMoveItのプランニンググループ（SRDF）でもあります．ディスクリプタのグループと
+異なる場合は`common.yaml`にその`joint_trajectory_topic`を残します：SOBIT LIGHTはジョグが`manipulator` /
+`end_effector`（ディスクリプタ），追跡が`arm`（SRDF）です．
 
 ディスクリプタは任意です．持たないロボット（`sobit_mini`，`sobit_edu`など）では
 infoログを1行出して従来どおり`common.yaml`を使うため，それらの`common.yaml`には
