@@ -1,7 +1,7 @@
 #include "sobits_teleop/servo_target_bridge.hpp"
 #include "sobits_teleop/arm_naming.hpp"
-#include "sobits_teleop/reach_clamp.hpp"
 
+#include <sobits_wbc/reach_clamp.hpp>
 #include <tf2_geometry_msgs/tf2_geometry_msgs.hpp>
 
 #include <chrono>
@@ -641,7 +641,10 @@ void ServoTargetBridge::pose_timer_callback()
         const tf2::Vector3 target = base_to_target.getOrigin();
         const double dist = (target - shoulder).length();
         if (dist > arm.config.max_reach) {
-          base_to_target.setOrigin(clamp_to_reach(shoulder, target, arm.config.max_reach));
+          const Eigen::Vector3d reachable = sobits_wbc::clamp_to_reach(
+            {shoulder.x(), shoulder.y(), shoulder.z()}, {target.x(), target.y(), target.z()},
+            arm.config.max_reach);
+          base_to_target.setOrigin(tf2::Vector3(reachable.x(), reachable.y(), reachable.z()));
           RCLCPP_INFO_THROTTLE(get_logger(), *get_clock(), 2000,
             "Arm '%s': target %.2f m from shoulder — clamped to %.2f m",
             arm_name.c_str(), dist, arm.config.max_reach);
