@@ -190,6 +190,16 @@ def generate_launch_description():
         description='Use MoveIt Servo pose tracking instead of the plan-and-replace '
                     'moveit_arm_controller backend (device=quest && use_moveit must also be true)'
     )
+    declare_use_wbc_cmd = DeclareLaunchArgument(
+        'use_wbc',
+        default_value='false',
+        description='Track with the whole-body controller (sobits_wbc) instead of a MoveIt backend '
+                    '(device=quest; use_moveit and use_servo are then ignored)'
+    )
+    declare_wbc_mode_cmd = DeclareLaunchArgument(
+        'wbc_mode', default_value='arm_only', choices=['arm_only', 'arm_lift'],
+        description='use_wbc: arm_only keeps the lift where it is, arm_lift lets it help'
+    )
 
     declare_hand_retarget_cmd = DeclareLaunchArgument(
         'hand_retarget',
@@ -238,7 +248,8 @@ def generate_launch_description():
         }.items(),
     )
 
-    # Arm-tracking backends (device=quest && use_moveit; use_servo picks exactly one).
+    # Arm-tracking backends (device=quest), exactly one runs: use_wbc, else use_moveit
+    # with or without use_servo.
     launch_include_dir = os.path.join(
         get_package_share_directory(pkg_name), 'launch', 'include')
     backend_args = {
@@ -246,24 +257,40 @@ def generate_launch_description():
         'use_sim_time': LaunchConfiguration('use_sim_time'),
     }.items()
 
+    use_moveit_backend = AndSubstitution(AndSubstitution(
+        EqualsSubstitution(LaunchConfiguration('device'), 'quest'),
+        LaunchConfiguration('use_moveit')
+    ), NotSubstitution(LaunchConfiguration('use_wbc')))
+
     arm_backend_plan_launch = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             os.path.join(launch_include_dir, 'arm_backend_plan.launch.py')),
         launch_arguments=backend_args,
-        condition=IfCondition(AndSubstitution(AndSubstitution(
-            EqualsSubstitution(LaunchConfiguration('device'), 'quest'),
-            LaunchConfiguration('use_moveit')
-        ), NotSubstitution(LaunchConfiguration('use_servo'))))
+        condition=IfCondition(AndSubstitution(
+            use_moveit_backend, NotSubstitution(LaunchConfiguration('use_servo'))))
     )
 
     arm_backend_servo_launch = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             os.path.join(launch_include_dir, 'arm_backend_servo.launch.py')),
         launch_arguments=backend_args,
-        condition=IfCondition(AndSubstitution(AndSubstitution(
+        condition=IfCondition(AndSubstitution(
+            use_moveit_backend, LaunchConfiguration('use_servo')))
+    )
+
+    arm_backend_wbc_launch = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            os.path.join(get_package_share_directory('sobits_wbc'), 'launch', 'wbc.launch.py')),
+        launch_arguments={
+            'robot': robot_name,
+            'use_sim_time': LaunchConfiguration('use_sim_time'),
+            'mode': LaunchConfiguration('wbc_mode'),
+            'xacro_args': ['hand_left_type:=', LaunchConfiguration('hand_left_type'),
+                           ' hand_right_type:=', LaunchConfiguration('hand_right_type')],
+        }.items(),
+        condition=IfCondition(AndSubstitution(
             EqualsSubstitution(LaunchConfiguration('device'), 'quest'),
-            LaunchConfiguration('use_moveit')
-        ), LaunchConfiguration('use_servo')))
+            LaunchConfiguration('use_wbc')))
     )
 
     return LaunchDescription([
@@ -275,6 +302,8 @@ def generate_launch_description():
         declare_use_sim_time_cmd,
         declare_use_moveit_cmd,
         declare_use_servo_cmd,
+        declare_use_wbc_cmd,
+        declare_wbc_mode_cmd,
         declare_hand_retarget_cmd,
         *declare_hand_type_cmds,
         declare_hand_retarget_mode_cmd,
@@ -289,5 +318,6 @@ def generate_launch_description():
         OpaqueFunction(function=_make_record_bridge),
         arm_backend_plan_launch,
         arm_backend_servo_launch,
+        arm_backend_wbc_launch,
         controller_input_launch
     ])

@@ -351,6 +351,8 @@ All options are passed as CLI arguments — no need to edit the launch file.
 | `use_ds4drv` | `false` | Launch `ds4drv` alongside (PS4 only; ds4drv does not support the DualSense, so `ps5` ignores it) |
 | `use_moveit` | `false` | Launch an arm-tracking backend (Quest only) |
 | `use_servo` | `false` | Pick the MoveIt Servo backend instead of plan-and-replace (requires `use_moveit:=true`) |
+| `use_wbc` | `false` | Track with the whole-body controller (`sobits_wbc`) instead; needs no `move_group` (Quest only) |
+| `wbc_mode` | `arm_only` | `arm_only` keeps the lift where it is, `arm_lift` lets it help |
 | `use_sim_time` | `false` | Use simulation clock (any simulator) |
 | `hand_left_type` / `hand_right_type` | `en02_op` | End effector per arm (`en02_op`, `yubi`, `none`), the same values as the robot launch. On a robot whose descriptor declares them (SOBIT HOME) the controller presets come from `config/hands/<hand>.yaml` (`poses`), jog mappings of joints the hand lacks are dropped, and `none` removes the side's hand mappings |
 | `yubi_model` | `lab` | YUBI build (`lab`, `official`) of a `yubi` hand (`variants` in `config/hands/yubi.yaml`) |
@@ -464,7 +466,7 @@ Arguments: `hand` (`en02_op` | `yubi`), `side`, `mount` (`fixed` | `floating`), 
 
 ### Arm-Tracking Backends (Meta Quest)
 
-Two interchangeable backends follow the hand-controller TF pose in real time.
+Three interchangeable backends follow the hand-controller TF pose in real time.
 Both consume the same interface — the `{side}_target_link` TF plus the
 `/{robot_name}/{arm_name}/moveit_track_enabled` (`std_msgs/Bool`) topic, which
 the grip button toggles automatically — so they can be swapped with one launch
@@ -474,6 +476,7 @@ argument.
 |---|---|---|
 | Plan-and-replace (`moveit_arm_controller`) | `use_moveit:=true` | Streams short Cartesian plans via MoveIt2; falls back to OMPL near singularities |
 | MoveIt Servo (`servo_node` + `servo_target_bridge`) | `use_moveit:=true use_servo:=true` | One `moveit_servo` instance per arm does differential IK at 50 Hz |
+| Whole-body controller (`sobits_wbc`) | `use_wbc:=true` | One solver for both arms and, with `wbc_mode:=arm_lift`, the lift at 100 Hz; keeps the arms off the body and each other (robots with a `sobits_wbc/config/<robot>.yaml`) |
 
 ```sh
 ros2 launch sobits_teleop sobits_teleop.launch.py \
@@ -484,7 +487,7 @@ ros2 launch sobits_teleop sobits_teleop.launch.py \
   use_servo:=true        # omit for the plan-and-replace backend
 ```
 
-Both launchers live in `launch/include/` and inject the arm identity from
+The two MoveIt launchers live in `launch/include/` and inject the arm identity from
 `quest.yaml` / `common.yaml`, so the backend configs are tuning-only.
 
 #### Plan-and-replace tuning — `config/{robot_name}/arm_backend_plan.yaml`
@@ -585,7 +588,7 @@ sobit_home (13 probes incl. a six-step dual-arm fold at table height): 0 halts,
 flip and 90 deg to 1.3 cm and 29 deg. Max reach is unchanged (the physical
 limit), and a target the arm cannot reach with the requested orientation now
 costs a few cm of position plus ~12 deg of tilt instead of a stall
-(`scripts/tracking_test.py --robot <robot> --path <p>`; a 7-DOF arm needs
+(`ros2 run sobits_wbc tracking_test.py --robot <robot> --path <p>`; a 7-DOF arm needs
 `--reference-frame` for the absolute paths). Near the wrist singularity the
 hand yaw still lags by design — a 6-DOF arm has no way to yaw a horizontal
 hand there without re-rolling the forearm.
