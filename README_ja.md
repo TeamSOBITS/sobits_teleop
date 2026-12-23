@@ -345,6 +345,8 @@ infoログを1行出して従来どおり`common.yaml`を使うため，それ�
 | `use_ds4drv` | `false` | `ds4drv`を同時起動する（PS4のみ．ds4drvはDualSense非対応のため`ps5`では無視） |
 | `use_moveit` | `false` | アーム追跡バックエンドを起動する（Questのみ） |
 | `use_servo` | `false` | Plan-and-replaceの代わりにMoveIt Servoバックエンドを使用する（`use_moveit:=true`が必要） |
+| `use_wbc` | `false` | 代わりに全身制御器（`sobits_wbc`）で追従する．`move_group`は不要（Questのみ） |
+| `wbc_mode` | `arm_only` | `arm_only`は昇降軸を固定，`arm_lift`は昇降軸も使う |
 | `use_sim_time` | `false` | シミュレーション時刻を使用する（シミュレータ共通） |
 | `hand_left_type` / `hand_right_type` | `en02_op` | 各アームのエンドエフェクタ（`en02_op`，`yubi`，`none`）．ロボットのlaunchと同じ値．ディスクリプタでこれらを宣言するロボット（SOBIT HOME）では，コントローラのプリセットを`config/hands/<hand>.yaml`（`poses`）から取得し，ハンドにない関節のジョグ割り当てを削除し，`none`ではその側のハンド割り当てをすべて削除する |
 | `yubi_model` | `lab` | `yubi`ハンドのYUBIビルド（`lab`，`official`）（`config/hands/yubi.yaml`の`variants`） |
@@ -457,8 +459,8 @@ ros2 launch sobits_teleop hand_standalone.launch.py hand:=en02_op side:=right mo
 
 ### アーム追跡バックエンド（Meta Quest）
 
-ハンドコントローラのTFポーズをリアルタイムで追従するバックエンドが2種類あります．
-どちらも同じインタフェース — `{side}_target_link` TFと
+ハンドコントローラのTFポーズをリアルタイムで追従するバックエンドが3種類あります．
+いずれも同じインタフェース — `{side}_target_link` TFと
 `/{robot_name}/{arm_name}/moveit_track_enabled`（`std_msgs/Bool`，グリップボタンが
 自動でパブリッシュ）— を使うため，launch引数1つで切り替えられます．
 
@@ -466,6 +468,7 @@ ros2 launch sobits_teleop hand_standalone.launch.py hand:=en02_op side:=right mo
 |---|---|---|
 | Plan-and-replace（`moveit_arm_controller`） | `use_moveit:=true` | MoveIt2で短いCartesian計画をストリーミング；特異点付近はOMPLへフォールバック |
 | MoveIt Servo（`servo_node` + `servo_target_bridge`） | `use_moveit:=true use_servo:=true` | アームごとの`moveit_servo`インスタンスが50Hzで微分IK |
+| 全身制御器（`sobits_wbc`） | `use_wbc:=true` | 両腕と（`wbc_mode:=arm_lift`では）昇降軸を1つのソルバで100Hz制御し，体や腕同士の衝突を避ける（`sobits_wbc/config/<robot>.yaml`があるロボット） |
 
 ```sh
 ros2 launch sobits_teleop sobits_teleop.launch.py \
@@ -476,7 +479,7 @@ ros2 launch sobits_teleop sobits_teleop.launch.py \
   use_servo:=true        # 省略するとPlan-and-replaceバックエンド
 ```
 
-両launcherは`launch/include/`にあり，アーム構成を`quest.yaml`/`common.yaml`から
+MoveItの2つのlauncherは`launch/include/`にあり，アーム構成を`quest.yaml`/`common.yaml`から
 注入するため，バックエンドのconfigはチューニングのみです．
 
 #### Plan-and-replaceのチューニング — `config/{robot_name}/arm_backend_plan.yaml`
@@ -573,7 +576,7 @@ p95誤差1 cm未満になりました．sobit_home（テーブル高さの両腕
 p95誤差32 cm・56 deg（KDL）から15 cm・15 degに，60 degのヨー掃引は0.9 radの反転・
 90 degから1.3 cm・29 degになりました．最大リーチは変わらず（物理限界），要求姿勢では
 届かない目標はストールの代わりに位置数cm＋約12 degの傾きで済みます
-（`scripts/tracking_test.py --robot <robot> --path <p>`；7自由度アームでは絶対経路に
+（`ros2 run sobits_wbc tracking_test.py --robot <robot> --path <p>`；7自由度アームでは絶対経路に
 `--reference-frame`が必要）．手首特異点付近では手のヨーが遅れますが，これは設計上の
 ものです — 6自由度アームは前腕をロールし直さずに水平な手をヨーさせることができません．
 
