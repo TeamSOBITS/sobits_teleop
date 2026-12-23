@@ -193,6 +193,7 @@ robot-independent.
           dominant_over: -1 # Only drive while |axis| exceeds this axis; -1 = off
           speed:       2.0  # rad/s when button pressed
           fast_speed:  10.0 # rad/s when fast_button pressed
+          max_lead:    0    # >0 = stabilized jog (see below); 0 = off (legacy)
 
     controller_poses:        # Move to predefined poses
       trigger: 8            # Optional modifier button; omit for none
@@ -233,6 +234,14 @@ robot-independent.
 ```
 
 </details>
+
+Legacy jogging sends `target = measured + step` every tick, which can let the
+command run ahead of a joint with real breakaway friction or gravity (a light
+arm, for example), so releasing the stick lets it keep drifting for a bit
+before it settles. Setting a joint's `max_lead` above 0 clamps the command to
+stay within that many radians of the *measured* position, and latches the
+target once on release instead of resending it. It's per joint and defaults
+to 0 (off), so nothing changes unless a config opts in.
 
 #### Pose cycles
 
