@@ -7,8 +7,8 @@
     controller_joints:
       groups_name:
       - head
-      - arm
-      - hand
+      - manipulator
+      - end_effector
       head:
         joints_name:
         - head_pitch_joint
@@ -29,7 +29,7 @@
           speed: 2.0
           fast_speed: 10.0
           max_lead: 0  # default 0 = off; >0 = max rad the command may lead the joint
-      arm:
+      manipulator:
         joints_name:
         - arm_shoulder_roll_joint
         - arm_shoulder_pitch_joint
@@ -87,7 +87,7 @@
           max_lead: 0  # default 0 = off; >0 = max rad the command may lead the joint
       # Gripper: hold key 5 and use a/d (axis 0) to jog hand_joint
       # (prismatic, metres/s; full travel is 0.047 m). d = close.
-      hand:
+      end_effector:
         joints_name:
         - hand_joint
         hand_joint:

@@ -89,7 +89,7 @@ configは同梱済みで，新しいロボットへの移植はこのディレ�
     cd sobits_teleop/
     ```
 
-4. 依存パッケージをインストールします．
+4. 依存パッケージをインストールします（ROSの依存関係は`package.xml`に宣言されており，`rosdep`でインストールされます）．
     ```sh
     bash install.sh
     ```
@@ -124,15 +124,15 @@ configは同梱済みで，新しいロボットへの移植はこのディレ�
 
 | ファイル | 役割 |
 |---|---|
-| `common.yaml` | ジョイントコントローラとcmd_velのトピック名 |
-| `{device}.yaml` | 使用するデバイスのボタン・軸マッピング |
+| `common.yaml` | トピック名，ループ周期，台車の速度上限 |
+| `{device}.yaml` | 使用するデバイスのボタン・軸マッピング（`ps5`はロボットに`ps5.yaml`がなければ`ps4.yaml`を使う） |
 | `arm_backend_plan.yaml` | Plan-and-replaceアーム追跡バックエンドのチューニング（Quest使用時のみ） |
 | `arm_backend_servo.yaml` | MoveIt Servoアーム追跡バックエンドのチューニング（Quest使用時のみ） |
 | `arm_scale_calibrator.yaml` | アームリーチキャリブレーションパラメータ（Quest使用時のみ） |
 
 **アームの構成情報**（アームの一覧・planning group・目標/エンドエフェクタのフレーム・
-コントローラトピック）は`{device}.yaml`（アームごとの`arm:`ブロック）と`common.yaml`
-（trajectoryトピックのマップ）に一度だけ定義します．launcherが起動するバックエンドへ
+コントローラトピック）は`quest.yaml`（planning group名の`controller_cartesian`グループ）と
+`common.yaml`またはロボットディスクリプタ（trajectoryトピックのマップ）に一度だけ定義します．launcherが起動するバックエンドへ
 注入するため，2つの`arm_backend_*.yaml`はチューニングのみを持ち，ほぼロボット非依存です．
 
 <details>
@@ -141,7 +141,8 @@ configは同梱済みで，新しいロボットへの移植はこのディレ�
 ```yaml
 /**:
   ros__parameters:
-    robot_topic_name:
+    robot_topic_name:   # ディスクリプタを持つロボットでは省略
+      base_frame: base_footprint
       joint_states_topic: joint_states
       joint_trajectory_topic:
         head:      head_position_controller/joint_trajectory
@@ -258,18 +259,21 @@ controller_poses:
 
 ```yaml
 controller_poses:
-  poses_name:  [hand_open, hand_close]
-  blends_name: [hand_right_grip]
-  hand_right_grip:
-    exclude_groups: []    # 駆動しないグループ
-    from:  hand_open
-    to:    hand_close
-    enable_axis: 6        # enable_buttonとも-1なら常時有効
-    axis: 4               # 符号で行き先，大きさで速度
-    axis_sign: -1
-    to_button: -1         # 軸のないデバイス用のボタン指定
-    from_button: -1
-    speed: 12.0           # 最大変位時の速度 [rad/s]
+  poses:
+    poses_name: [hand_open, hand_close]
+  blends:
+    blends_name: [hand_right_grip]
+    hand_right_grip:
+      exclude_groups: []  # 駆動しないグループ
+      from:  hand_open
+      to:    hand_close
+      enable_axis: 6      # enable_buttonとも-1なら常時有効
+      axis: 4             # 符号で行き先，大きさで速度
+      axis_sign: -1
+      dominant_over: -1   # この軸より大きい間だけ駆動．-1で無効
+      to_button: -1       # 軸のないデバイス用のボタン指定
+      from_button: -1
+      speed: 12.0         # 最大変位時の速度 [rad/s]
 ```
 
 端点はポーズから取得するため，関節の値の定義は一箇所で済みます．2つのポーズが
@@ -298,6 +302,36 @@ controller_poses:
 
 ---
 
+### ロボットディスクリプタ
+
+ロボットが`<robot_name>.robot.yaml`を持つ場合（`sobits_robot_descriptor`参照，現在は`sobit_home`，`sobit_light`，`sobit_pro`，フローティングリグ`en02_op_floating` / `yubi_floating`），
+launchがそれを読み込み，次のノードパラメータを上書きします．ロボットの記述パッケージが唯一の情報源になります．
+
+| パラメータ | ディスクリプタの項目 |
+|---|---|
+| `robot_topic_name.base_frame` | `base_frame` |
+| `robot_topic_name.joint_states_topic` | `joint_states_topic` |
+| `robot_topic_name.cmd_vel_topic` | `mobile_base.command_topic` |
+| `robot_topic_name.joint_trajectory_topic.<group>` | `groups[].command_topic` |
+
+優先順位：ディスクリプタ，`config/{robot_name}/common.yaml`，ノードのデフォルトの順です．
+`common.yaml`にディスクリプタと同じキーが残っている場合はディスクリプタが優先され，
+launchがそのキー名を警告します．Questのアームバックエンドも`joint_trajectory_topic`と
+`base_frame`を同様に取得します．
+
+起動時に，`controller_joints`・`controller_poses`・`controller_tracking`のグループと関節は
+すべてディスクリプタに存在する必要があります（`uncommanded_joints`も含む）．存在しない場合は
+既知の名前を表示して起動を中止します．デバイスYAMLの関節リストは関節ごとの割り当てを持つため残します．
+`quest.yaml`の`controller_cartesian.<arm>`の`end_effector_frame_name`/`target_frame_name`は，
+`control.group`がそのアームである`ee`エントリと一致する必要があります．
+`controller_cartesian`のグループ名はMoveItのプランニンググループ（SRDF）でもあります．ディスクリプタのグループと
+異なる場合は`common.yaml`にその`joint_trajectory_topic`を残します：SOBIT LIGHTはジョグが`manipulator` /
+`end_effector`（ディスクリプタ），追跡が`arm`（SRDF）です．
+
+ディスクリプタは任意です．持たないロボット（`sobit_mini`，`sobit_edu`など）では
+infoログを1行出して従来どおり`common.yaml`を使うため，それらの`common.yaml`には
+`robot_topic_name`ブロックが必要です．
+
 ### 起動引数
 
 すべての設定はCLI引数で指定します．launchファイルを直接編集する必要はありません．
@@ -305,13 +339,22 @@ controller_poses:
 | 引数 | デフォルト | 説明 |
 |---|---|---|
 | `robot_name` | `sobit_home` | ロボット名（configディレクトリの選択に使用） |
-| `device` | `ps4` | 入力デバイス：`ps4`、`ps5`、`quest`、`keyboard` |
+| `device` | `ps4` | 入力デバイス：`ps4`、`ps5`、`quest`、`keyboard`（`ps5` = DualSense：`config/{robot_name}/ps5.yaml`があればそれを，なければ`ps4.yaml`を読む．[PS4 / PS5](#ps4--ps5)参照） |
 | `joystick_device` | `/dev/input/js0` | ジョイスティックデバイスパス（PS4/PS5のみ） |
-| `ros_ip` | `0.0.0.0` | Quest TCP接続用のPC IPアドレス |
-| `use_ds4drv` | `True` | `ds4drv`を同時起動する（PS4のみ） |
+| `ros_ip` | `127.0.0.1` | QuestのTCPエンドポイント（`ros_tcp_endpoint`）の`ROS_IP`．既定値はUSB接続用（launchが`adb reverse tcp:10000 tcp:10000`を実行），Wi-Fi接続ではPCのIPを指定 |
+| `use_ds4drv` | `false` | `ds4drv`を同時起動する（PS4のみ．ds4drvはDualSense非対応のため`ps5`では無視） |
 | `use_moveit` | `false` | アーム追跡バックエンドを起動する（Questのみ） |
 | `use_servo` | `false` | Plan-and-replaceの代わりにMoveIt Servoバックエンドを使用する（`use_moveit:=true`が必要） |
-| `use_sim_time` | `false` | シミュレーション時刻を使用する（Gazebo） |
+| `use_sim_time` | `false` | シミュレーション時刻を使用する（シミュレータ共通） |
+| `hand_left_type` / `hand_right_type` | `en02_op` | 各アームのエンドエフェクタ（`en02_op`，`yubi`，`none`）．ロボットのlaunchと同じ値．ディスクリプタでこれらを宣言するロボット（SOBIT HOME）では，コントローラのプリセットを`config/hands/<hand>.yaml`（`poses`）から取得し，ハンドにない関節のジョグ割り当てを削除し，`none`ではその側のハンド割り当てをすべて削除する |
+| `yubi_model` | `lab` | `yubi`ハンドのYUBIビルド（`lab`，`official`）（`config/hands/yubi.yaml`の`variants`） |
+| `hand_retarget` | `none` | Questのハンドトラッキングで動かすハンド：`none`，`left`，`right`，`both`（`hand_retarget.py`） |
+| `hand_retarget_backend` | `rules` | リターゲティング方式：`rules`（角度・ピンチのマップ）または`dex`（dex-retargetingのDexPilot，EN02-OPのみ） |
+| `hand_retarget_mode` | （空） | EN02-OPの開始モード：`3finger` / `2finger`（空ならconfigの既定値） |
+| `arm_from_hand` | `false` | `hand_retarget`の側のアームが，コントローラの代わりにトラッキングした手首（`<side>_hand_odom`）に追従する |
+
+フローティングリグでは`floating_input`，`hand_roll`，`record`，`record_directory`，`task`が加わります
+（[シミュレーションのフローティングエンドエフェクタ](#シミュレーションのフローティングエンドエフェクタen02_op_floatingyubi_floating)参照）．
 
 <p align="right">(<a href="#readme-top">上に戻る</a>)</p>
 
@@ -329,25 +372,30 @@ controller_poses:
       robot_name:=sobit_home \
       device:=ps4
     ```
+   DualSense（PS5）は`device:=ps5`．Linux 5.12以降のカーネルドライバ（`hid-playstation`）はDualShock 4（`hid-sony`）と
+   同じjoyのボタン・軸配置になるため，`ps5.yaml`のないロボットでは`ps4.yaml`を読む（launchがその旨を1行表示する）．
 
 > [!Note]
+> `ps4.yaml`のマッピングはカーネルの配置に従う（ボタン0–3 = ×，○，△，□，軸0/1 左スティック，3/4 右スティック，2/5 L2/R2）．
+> `ds4drv`の仮想ジョイスティックはボタン・軸の順序が異なる（□ = 0，× = 1，右スティックは軸2/5）ため，
+> `use_ds4drv:=true`では`joystick_device`をカーネルのデバイスに向け，`jstest-gtk`で確認すること．
 > Dockerコンテナ内で`ds4drv`を使用する場合は、`/dev/input/`と`/run/udev`をマウントすること．
 
 #### Meta Quest
 
-1. QuestとPCが同一Wi-Fiネットワークに接続されていることを確認する．
-2. PCのIPアドレスを確認する：
+1. QuestをUSBで接続する（launchが`adb reverse tcp:10000 tcp:10000`を実行する．`ros_ip`は既定値のまま，
+   アプリのROS IPは`127.0.0.1`にする）．またはQuestとPCを同一Wi-Fiネットワークに接続し，PCのIPアドレスを確認する：
     ```sh
     hostname -I
     ```
-3. テレオペノードを起動する：
+2. テレオペノードを起動する（Wi-FiではPCのIPを指定）：
     ```sh
     ros2 launch sobits_teleop sobits_teleop.launch.py \
       robot_name:=sobit_home \
       device:=quest \
       ros_ip:=<PC_IPアドレス>
     ```
-4. Quest側でUnityプロジェクトを起動し、左コントローラの**メニューボタン**でROS_IPを入力・設定する．
+3. Questでアプリを起動し，**Edit**ボタン（ロボット選択画面またはHUDバー）で同じROS IPを設定してロボットを選ぶ．
 
 Meta Questのセットアップは[meta_quest_teleoperation](https://github.com/TeamSOBITS/meta_quest_teleoperation)を参照．
 
@@ -358,6 +406,50 @@ ros2 launch sobits_teleop sobits_teleop.launch.py \
   robot_name:=sobit_home \
   device:=keyboard
 ```
+
+#### シミュレーションのフローティングエンドエフェクタ（`en02_op_floating`，`yubi_floating`）
+
+ロボットなしのデータ収集：EN02-OPまたはYUBIのハンドと頭部カメラがQuestに追従します．各ハンドパッケージが
+リグ（`<hand>_floating`．名前空間であり，Questアプリのハンドのみのプロファイル「<HAND>」でもある）を持ち，
+他のロボットと同様にそれぞれの`sim_minimal.launch.py`で起動します（ワールドとリグを一緒に，どのシミュレータでも）．
+テレオペがそれを動かします．
+
+```sh
+# 1. ワールドとリグ（gz | mujoco | isaac．isaacは先にホストでurdf2usd_ros/scripts/isaac_sim.shを起動）
+ros2 launch en02_op_description sim_minimal.launch.py simulator:=mujoco world_model:=rcw2026_arena \
+  robot_coords_x:=1.986 robot_coords_y:=-3.659 robot_coords_Y:=0.7854
+# 2. Questのエンドポイント，リターゲティング，頭部追従，レコーダ
+ros2 launch sobits_teleop sobits_teleop.launch.py robot_name:=en02_op_floating use_sim_time:=true \
+  hand_left_type:=en02_op hand_right_type:=en02_op hand_retarget:=both floating_input:=hand record:=true
+```
+
+YUBIの場合：`yubi_description`と`robot_name:=yubi_floating`，`hand_*_type:=yubi`（と`yubi_model`）．`robot_name:=<hand>_floating`
+は`device:=quest`を設定します．ハンドは`hand_retarget`を通じてコントローラまたはトラッキングした手に追従し，頭部カメラは
+ヘッドセットに追従します．コントローラ入力では指はSOBIT HOMEのボタンで動きます（`config/floating/quest.yaml`を読む
+`sobits_teleop`ノード．`config/sobit_home/quest.yaml`のハンド部分）．トラッキングした手はリターゲティングされます．
+リグとテレオペには同じハンドを指定してください（`hand_left_type` / `hand_right_type`．片側は`none`でも可）．
+リグの引数は`--show-args`で，テレオペの引数（`floating_input`，`hand_roll`，`record`，`task`）は
+`launch/include/floating_teleop.launch.py`で確認できます．シミュレータなし：ハンドパッケージの
+`robot.launch.py simulator:=mock`（モックハードウェア，ハンドはワールドに固定，頭部カメラなし）．
+
+`device:=quest`のロボットには（フローティングリグに限らず）次も起動します：
+- `quest_record_bridge`：アプリのRecord / Save / Discard（レコーダ動作中に表示）が
+  `/<robot_name>/vla_rosbag_collection`（ゲームパッドのボタンと同じレコーダ）に届きます．
+- アプリのInput切り替え（`hand_retarget`動作中に表示）：`controller`では指をJoyのボタンに任せ，
+  `hand`ではトラッキングした手をリターゲティングします．このため，リターゲティングする側もJoyのハンド割り当てを残します．
+
+#### ロボットなしの単体ハンド（`hand_standalone.launch.py`）
+
+EN02-OPまたはYUBIのハンド1つを，固定またはフローティングで，モックハードウェア・Gazebo・実サーボ上で起動します．
+リターゲティングの確認用です（`retarget:=true`．`fake_hand:=true`でQuestの代わりに`fake_quest_hand.py`を使用）：
+
+```sh
+ros2 launch sobits_teleop hand_standalone.launch.py hand:=en02_op side:=right mount:=floating hardware:=mock
+```
+
+引数：`hand`（`en02_op` | `yubi`），`side`，`mount`（`fixed` | `floating`），`hardware`（`mock` | `gz` | `dynamixel`），
+`variant`（YUBIのビルド），`port`，`rviz`，`gz_gui`，`world`，`retarget`，`backend`（`rules` | `dex`），`fake_hand`，
+`fake_palm`，`hand_roll`．
 
 <p align="right">(<a href="#readme-top">上に戻る</a>)</p>
 
@@ -425,6 +517,10 @@ servo_bridge:
 
 bridgeは目標を`max_reach`球にクランプするため，届かない位置の手をアームが追いかけて
 完全伸展の特異点に陥ることを防ぎます．
+
+`launch/include/arm_backend_servo.launch.py`を直接includeするlaunch（例：`sobits_vla_deploy`）は
+`servo_params_file:=<yaml>`を渡せます：servoノード用に`arm_backend_servo.yaml`の後に読み込む追加の
+パラメータファイルです（呼び出し側ごとのチューニング．空なら無し）．
 
 ##### IKソルバ（DLS）
 
@@ -533,7 +629,7 @@ servo_bridge:
 それらの定義元であり，servoのlauncherがbridgeへ転送するため，定義は一箇所です．
 bridgeを単体起動した場合はC++側の既定値が使われます．
 
-Servoバックエンドには`ros-$ROS_DISTRO-moveit-servo`（`install.sh`でインストール）と，
+Servoバックエンドには`moveit_servo`（`package.xml`に宣言され，`install.sh`の`rosdep`でインストール）と，
 `/{robot_name}`名前空間で動作中の`move_group`が必要です — launcherが起動時に
 ロボットモデルをそこから取得します．
 
@@ -567,6 +663,7 @@ controller_tracking:
     enable_axis: 2                  # headと同じトリガ．ラッチは別
     target_frame_name: "hmd_odom"
     motion_scale: 1.0
+    pivot_offset: [-0.10, 0.0, -0.08] # HMD原点 -> 首の回転中心，HMDの軸（m）
     joints_name: [body_lift_joint]
     body_lift_joint: { type: prismatic, axis: z, sign: 1 }
 ```
@@ -576,7 +673,10 @@ controller_tracking:
 | `type` | `rotation`（roll/pitch/yaw）または`prismatic`（x/y/z） |
 | `axis` | フレーム差分のどの成分で関節を駆動するか |
 | `sign` | 反転する場合は`-1`．既定は`1` |
+| `pivot_offset` | グループ単位．並進はフレームのこの点で`base_frame`の軸で測る．首を中心にうなずくとヘッドセットは動くが回転中心は動かないため，prismatic関節を駆動しなくなる．既定`[0, 0, 0]`＝フレーム原点 |
 
+rotation関節はラッチ以降のフレームの回転をラッチ時のフレームで受け取り，
+prismatic関節は回転中心の点の`base_frame`での並進を受け取ります．
 1つのグループ内でrotationとprismaticを混在させられます．グループの関節は
 すべて`robot_topic_name.joint_trajectory_topic.<group>`にまとめて配信されます．
 
@@ -618,7 +718,7 @@ controller_cartesian:
 
 1. `config/{robot_name}/`を作成し，`common.yaml`（コントローラトピック）と使用する
    デバイスごとの`{device}.yaml`を用意する．
-2. Questでアームテレオペを行う場合，`quest.yaml`に`arm_<side>`/`hand_<side>`
+2. Questでアームテレオペを行う場合，`quest.yaml`の`controller_cartesian`に`arm_<side>`
    グループ（`target_frame_name:`、`end_effector_frame_name:`、グリッパのマッピング）を
    追加する — これが両バックエンド共通のアーム構成の単一定義源になります．
 3. 既存ロボットの`arm_backend_plan.yaml`/`arm_backend_servo.yaml`をコピーし，
@@ -645,7 +745,7 @@ controller_cartesian:
 
 #### 実行タイミング
 
-オペレータごとに一度実行する（ロボットURDFのアームリーチが変わった場合も再実行）．結果を`config/{robot_name}/quest.yaml`の`arm_right.motion_scale`と`arm_left.motion_scale`に設定する．
+オペレータごとに一度実行する（ロボットURDFのアームリーチが変わった場合も再実行）．結果を`config/{robot_name}/quest.yaml`の`controller_cartesian.arm_right.motion_scale`と`controller_cartesian.arm_left.motion_scale`に設定する．
 
 #### 設定ファイル
 
@@ -706,13 +806,14 @@ Update config/sobit_home/quest.yaml:
     motion_scale: 1.4126   # (both right and left)
 ```
 
-表示された`scale`値を`quest.yaml`に設定する：
+表示された`motion_scale`値を`quest.yaml`に設定する：
 
 ```yaml
-arm_right:
-  motion_scale: 1.4126
-arm_left:
-  motion_scale: 1.4126
+controller_cartesian:
+  arm_right:
+    motion_scale: 1.4126
+  arm_left:
+    motion_scale: 1.4126
 ```
 
 <p align="right">(<a href="#readme-top">上に戻る</a>)</p>
@@ -721,7 +822,7 @@ arm_left:
 
 ### シミュレーションモード
 
-Gazeboシミュレーションと組み合わせて使用する場合は`use_sim_time:=true`を指定する：
+シミュレーション（Gazebo，MuJoCo，Isaac Sim）と組み合わせて使用する場合は`use_sim_time:=true`を指定する：
 
 ```sh
 ros2 launch sobits_teleop sobits_teleop.launch.py \

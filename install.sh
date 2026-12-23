@@ -12,35 +12,51 @@ ros_packages=(
     "keyboard_joy"
     "ros_tcp_endpoint"
     "sobits_interfaces"
+    # Hand description packages (end effectors of the robots and the floating rigs).
+    "en02_op_description|https://github.com/TeamSOBITS/en02_op_description.git|jazzy-devel"
+    # yubi_description: TeamSOBITS' fork of airoa-org/yubi-sw (hand-package split).
+    "yubi-sw|https://github.com/TeamSOBITS/yubi-sw.git|main"
+    "sobits_robot_descriptor"
 )
 
-#Clone all packages
-for ((i = 0; i < ${#ros_packages[@]}; i++)) {
-    echo "Clonning: ${ros_packages[i]}"
-    git clone --recurse-submodules -b $ROS_DISTRO-devel https://github.com/TeamSOBITS/${ros_packages[i]}.git
+names=()
+for entry in "${ros_packages[@]}"; do
+    IFS='|' read -r name url branch <<< "${entry}"
+    url=${url:-https://github.com/TeamSOBITS/${name}.git}
+    branch=${branch:-$ROS_DISTRO-devel}
+    names+=("${name}")
+    if [ -d "${name}" ]; then
+        echo "Skipping clone: ${name} already exists."
+    else
+        echo "Cloning: ${name} (${branch})"
+        git clone --recurse-submodules -b "${branch}" "${url}" "${name}"
+    fi
 
     # Check if install.sh exists in each package
-    if [ -f ${ros_packages[i]}/install.sh ]; then
-        echo "Running install.sh in ${ros_packages[i]}."
-        cd ${ros_packages[i]}
-        bash install.sh
-        cd ..
+    if [ -f ${name}/install.sh ]; then
+        echo "Running install.sh in ${name}."
+        (cd ${name} && bash install.sh)
     fi
-}
+done
 
-# Download ROS packages
+# Every ROS dependency is declared in the package.xml files and comes from
+# rosdep; jstest-gtk is the only apt package here (it has no rosdep key).
 sudo apt-get update
-sudo apt-get install -y \
-    jstest-gtk \
-    ros-$ROS_DISTRO-joy-linux \
-    ros-$ROS_DISTRO-rclcpp-components \
-    ros-$ROS_DISTRO-control-msgs \
-    ros-$ROS_DISTRO-moveit \
-    ros-$ROS_DISTRO-moveit-servo \
-    ros-$ROS_DISTRO-std-srvs \
-    ros-$ROS_DISTRO-tf2-eigen \
-    ros-$ROS_DISTRO-kdl-parser \
-    ros-$ROS_DISTRO-orocos-kdl-vendor
+sudo apt-get install -y jstest-gtk
+
+# Rosdep also resolves the cloned sibling packages' dependencies
+if [ ! -f /etc/ros/rosdep/sources.list.d/20-default.list ]; then
+    sudo rosdep init
+fi
+rosdep update
+rosdep install -r -y -i --from-paths ${DIR}
+for pkg in "${names[@]}"; do
+    rosdep install -r -y -i --from-paths ${DIR}/../${pkg}
+done
+
+# Hand retargeting backend:=dex (EN02-OP): dex_retargeting into the user site. Its pinocchio wheel
+# clashes with ros-jazzy-eigenpy on import; scripts/hand_retarget_dex.py:import_dex() handles that.
+python3 -m pip install --user --break-system-packages dex_retargeting==0.5.0
 
 # Download ds4drv for dualshock 4
 sudo pip install ds4drv --break-system-packages

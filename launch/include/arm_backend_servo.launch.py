@@ -13,11 +13,17 @@ pattern in moveit_arm_controller.cpp ~lines 185-230) via an OpaqueFunction that
 spins a throwaway rclpy node against move_group's parameter services.
 """
 
+import os
+import sys
+
 from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch.substitutions import LaunchConfiguration
 from launch_ros.actions import Node
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import robot_descriptor_params as rdp  # noqa: E402
 
 
 MOVE_GROUP_WAIT_TIMEOUT_S = 60.0
@@ -83,6 +89,8 @@ def _fetch_move_group_params(context, *args, **kwargs):
     robot_name = LaunchConfiguration('robot_name').perform(context)
     use_sim_time_str = LaunchConfiguration('use_sim_time').perform(context)
     use_sim_time = use_sim_time_str.lower() in ('true', '1', 'yes')
+    # Optional yaml listed after arm_backend_servo.yaml for the servo nodes (per-caller tuning).
+    servo_params_file = LaunchConfiguration('servo_params_file').perform(context).strip()
 
     move_group_node_name = f'/{robot_name}/move_group'
 
@@ -222,16 +230,14 @@ def _fetch_move_group_params(context, *args, **kwargs):
         **kinematics_params,
     }
 
-    # Per-arm identity comes from quest.yaml / common.yaml; this yaml carries only
+    # Per-arm identity comes from quest.yaml and the robot descriptor; this yaml carries only
     # tuning shared by all nodes.
     servo_yaml = f'{pkg_share}/config/{robot_name}/arm_backend_servo.yaml'
 
-    import yaml as pyyaml
-    with open(f'{pkg_share}/config/{robot_name}/quest.yaml') as f:
-        quest_params = pyyaml.safe_load(f)['/**']['ros__parameters']
-    with open(f'{pkg_share}/config/{robot_name}/common.yaml') as f:
-        robot_params = pyyaml.safe_load(f)['/**']['ros__parameters']
-    traj_topics = robot_params['robot_topic_name']['joint_trajectory_topic']
+    quest_params = rdp.read_params(f'{pkg_share}/config/{robot_name}/quest.yaml')
+    desc = rdp.try_load(robot_name)
+    traj_topics, base_frame = rdp.backend_topics(
+        desc, rdp.read_params(f'{pkg_share}/config/{robot_name}/common.yaml'))
 
     controller_cartesian = quest_params['controller_cartesian']
     arm_entries = []  # (planning_group, quest controller block)
@@ -250,6 +256,9 @@ def _fetch_move_group_params(context, *args, **kwargs):
     servo_nodes = []
     bridge_arm_params = {'servo_bridge.arms': [a for a, _ in arm_entries]}
     for arm, block in arm_entries:
+        if desc is not None:
+            rdp.check_ee_frames(desc, arm, block['end_effector_frame_name'],
+                                block.get('target_frame_name'))
         servo_nodes.append(Node(
             package='moveit_servo',
             executable='servo_node',
@@ -261,6 +270,7 @@ def _fetch_move_group_params(context, *args, **kwargs):
             parameters=[
                 common_model_params,
                 servo_yaml,
+                *([servo_params_file] if servo_params_file else []),
                 {
                     'moveit_servo.move_group_name': arm,
                     'moveit_servo.command_out_topic': traj_topics[arm],
@@ -268,6 +278,8 @@ def _fetch_move_group_params(context, *args, **kwargs):
                 },
             ],
         ))
+        if desc is not None:
+            bridge_arm_params[f'servo_bridge.{arm}.base_frame_name'] = base_frame
         # quest.yaml is also the authority for what the target TF means.
         if 'target_frame_name' in block:
             bridge_arm_params[f'servo_bridge.{arm}.target_frame_name'] = \
@@ -304,8 +316,15 @@ def generate_launch_description():
         description='Use simulation (Gazebo) clock'
     )
 
+    declare_servo_params_file_cmd = DeclareLaunchArgument(
+        'servo_params_file',
+        default_value='',
+        description='Extra servo-node params yaml over arm_backend_servo.yaml (empty = none)'
+    )
+
     return LaunchDescription([
         declare_robot_name_cmd,
         declare_use_sim_time_cmd,
+        declare_servo_params_file_cmd,
         OpaqueFunction(function=_fetch_move_group_params),
     ])

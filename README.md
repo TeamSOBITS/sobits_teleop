@@ -90,7 +90,7 @@ First, please set up the following environment before proceeding to the next ins
     cd sobits_teleop/
     ```
 
-4. Install the dependent packages.
+4. Install the dependent packages (ROS dependencies are declared in `package.xml` and installed with `rosdep`).
     ```sh
     bash install.sh
     ```
@@ -126,14 +126,15 @@ is the only robot-specific part of the package:
 | File | Purpose |
 |---|---|
 | `common.yaml` | Topic names, loop rate and base speed limits |
-| `{device}.yaml` | Button/axis mappings for the selected input device |
+| `{device}.yaml` | Button/axis mappings for the selected input device (`ps5` falls back to `ps4.yaml` when the robot has no `ps5.yaml`) |
 | `arm_backend_plan.yaml` | Plan-and-replace arm-tracking backend tuning (Quest only) |
 | `arm_backend_servo.yaml` | MoveIt Servo arm-tracking backend tuning (Quest only) |
 | `arm_scale_calibrator.yaml` | Arm reach calibration parameters (Quest only) |
 
 The **arm identity** — which arms exist, their planning groups, target/EE
-frames and controller topics — is declared once, in `{device}.yaml`
-(the per-arm `arm:` blocks) and `common.yaml` (the trajectory-topic map).
+frames and controller topics — is declared once, in `quest.yaml`
+(the `controller_cartesian` groups, named after the planning groups) and
+`common.yaml` or the robot descriptor (the trajectory-topic map).
 The launchers inject it into whichever arm-tracking backend runs, so the
 two `arm_backend_*.yaml` files contain tuning only and are largely
 robot-independent.
@@ -144,7 +145,8 @@ robot-independent.
 ```yaml
 /**:
   ros__parameters:
-    robot_topic_name:
+    robot_topic_name:   # omitted when the robot has a descriptor
+      base_frame: base_footprint
       joint_states_topic: joint_states
       joint_trajectory_topic:
         head:      head_position_controller/joint_trajectory
@@ -304,6 +306,38 @@ pose you may put `joints_name`/`positions` directly under the pose and drop `gro
 
 ---
 
+### Robot Descriptor
+
+When the robot ships a `<robot_name>.robot.yaml` (see `sobits_robot_descriptor`;
+currently `sobit_home`, `sobit_light`, `sobit_pro` and the floating rigs `en02_op_floating` / `yubi_floating`), the launch reads it and overrides these node parameters,
+so the robot description package stays the single source of truth:
+
+| Parameter | Descriptor field |
+|---|---|
+| `robot_topic_name.base_frame` | `base_frame` |
+| `robot_topic_name.joint_states_topic` | `joint_states_topic` |
+| `robot_topic_name.cmd_vel_topic` | `mobile_base.command_topic` |
+| `robot_topic_name.joint_trajectory_topic.<group>` | `groups[].command_topic` |
+
+Precedence: descriptor, then `config/{robot_name}/common.yaml`, then the node
+defaults. If `common.yaml` still sets a key the descriptor provides, the
+descriptor wins and the launch prints a warning naming the key. The Quest arm
+backends take `joint_trajectory_topic` and `base_frame` the same way.
+
+At launch every group and joint named in `controller_joints`, `controller_poses`
+and `controller_tracking` must exist in the descriptor (`uncommanded_joints`
+count), otherwise the launch stops with the list of known names. The device YAML
+keeps its joint lists because they carry the per-joint bindings. The
+`controller_cartesian.<arm>` `end_effector_frame_name` / `target_frame_name` in
+`quest.yaml` must match the descriptor `ee` entry whose `control.group` is that arm.
+The `controller_cartesian` group name is also the MoveIt planning group (SRDF). Where it differs from the
+descriptor group, `common.yaml` keeps its `joint_trajectory_topic` entry: SOBIT LIGHT jogs `manipulator` /
+`end_effector` (descriptor) and tracks with `arm` (SRDF).
+
+The descriptor is optional. For robots without one (`sobit_mini`, `sobit_edu`, ...)
+the launch prints one info line and uses `common.yaml` as before, so those
+`common.yaml` files must keep the `robot_topic_name` block.
+
 ### Launch Arguments
 
 All options are passed as CLI arguments — no need to edit the launch file.
@@ -311,13 +345,22 @@ All options are passed as CLI arguments — no need to edit the launch file.
 | Argument | Default | Description |
 |---|---|---|
 | `robot_name` | `sobit_home` | Robot name — selects the config directory |
-| `device` | `ps4` | Input device: `ps4`, `ps5`, `quest`, `keyboard` |
+| `device` | `ps4` | Input device: `ps4`, `ps5`, `quest`, `keyboard` (`ps5` = DualSense: loads `config/{robot_name}/ps5.yaml` if present, else `ps4.yaml`, see [PS4 / PS5](#ps4--ps5)) |
 | `joystick_device` | `/dev/input/js0` | Joystick device path (PS4/PS5 only) |
-| `ros_ip` | `0.0.0.0` | PC IP address for Quest TCP connection |
-| `use_ds4drv` | `True` | Launch `ds4drv` alongside (PS4 only) |
+| `ros_ip` | `127.0.0.1` | `ROS_IP` of the Quest TCP endpoint (`ros_tcp_endpoint`); the default suits USB (the launch runs `adb reverse tcp:10000 tcp:10000`), pass the PC's IP for Wi-Fi |
+| `use_ds4drv` | `false` | Launch `ds4drv` alongside (PS4 only; ds4drv does not support the DualSense, so `ps5` ignores it) |
 | `use_moveit` | `false` | Launch an arm-tracking backend (Quest only) |
 | `use_servo` | `false` | Pick the MoveIt Servo backend instead of plan-and-replace (requires `use_moveit:=true`) |
-| `use_sim_time` | `false` | Use simulation clock (Gazebo) |
+| `use_sim_time` | `false` | Use simulation clock (any simulator) |
+| `hand_left_type` / `hand_right_type` | `en02_op` | End effector per arm (`en02_op`, `yubi`, `none`), the same values as the robot launch. On a robot whose descriptor declares them (SOBIT HOME) the controller presets come from `config/hands/<hand>.yaml` (`poses`), jog mappings of joints the hand lacks are dropped, and `none` removes the side's hand mappings |
+| `yubi_model` | `lab` | YUBI build (`lab`, `official`) of a `yubi` hand (`variants` in `config/hands/yubi.yaml`) |
+| `hand_retarget` | `none` | Quest hand tracking drives these hands: `none`, `left`, `right`, `both` (`hand_retarget.py`) |
+| `hand_retarget_backend` | `rules` | Retargeting: `rules` (angle / pinch maps) or `dex` (dex-retargeting DexPilot, EN02-OP only) |
+| `hand_retarget_mode` | (empty) | EN02-OP start mode: `3finger` / `2finger` (empty = config default) |
+| `arm_from_hand` | `false` | Arms of the `hand_retarget` sides track the tracked wrist (`<side>_hand_odom`) instead of the controller |
+
+The floating rigs add `floating_input`, `hand_roll`, `record`, `record_directory` and `task`
+(see [Floating end effectors in simulation](#floating-end-effectors-in-simulation-en02_op_floating-yubi_floating)).
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -335,25 +378,33 @@ All options are passed as CLI arguments — no need to edit the launch file.
       robot_name:=sobit_home \
       device:=ps4
     ```
+   A DualSense (PS5) uses `device:=ps5`. On Linux ≥ 5.12 its kernel driver (`hid-playstation`) gives the same
+   joy button/axis layout as the DualShock 4 (`hid-sony`), so a robot without its own `ps5.yaml` loads `ps4.yaml`
+   (the launch prints one line saying so).
 
 > [!Note]
+> The `ps4.yaml` mappings follow the kernel layout (buttons 0–3 = ×, ○, △, □; axes 0/1 left stick, 3/4 right stick,
+> 2/5 L2/R2). `ds4drv`'s virtual joystick orders buttons and axes differently (□ = 0, × = 1, right stick on axes 2/5),
+> so with `use_ds4drv:=true` point `joystick_device` at the kernel device and check it in `jstest-gtk`.
 > When using `ds4drv` inside a Docker container, mount `/dev/input/` and `/run/udev` into the container.
 
 #### Meta Quest
 
-1. Ensure the Quest and your PC are on the same Wi-Fi network.
-2. Find your PC's IP address:
+1. Connect the Quest by USB (the launch runs `adb reverse tcp:10000 tcp:10000`; keep the default `ros_ip`
+   and set the app's ROS IP to `127.0.0.1`), or put the Quest and your PC on the same Wi-Fi network and find
+   your PC's IP address:
     ```sh
     hostname -I
     ```
-3. Launch the teleop node, passing your PC's IP:
+2. Launch the teleop node (Wi-Fi: pass your PC's IP):
     ```sh
     ros2 launch sobits_teleop sobits_teleop.launch.py \
       robot_name:=sobit_home \
       device:=quest \
       ros_ip:=<YOUR_PC_IP>
     ```
-4. Start the Unity project on the Quest. Enter the same IP shown in the launcher via the **menu button** on the left controller.
+3. Start the app on the Quest, set the same ROS IP with the **Edit** button (robot selection screen or HUD bar)
+   and pick the robot.
 
 For Quest setup, refer to [meta_quest_teleoperation](https://github.com/TeamSOBITS/meta_quest_teleoperation).
 
@@ -364,6 +415,48 @@ ros2 launch sobits_teleop sobits_teleop.launch.py \
   robot_name:=sobit_home \
   device:=keyboard
 ```
+
+#### Floating end effectors in simulation (`en02_op_floating`, `yubi_floating`)
+
+Data collection without a robot: EN02-OP or YUBI hands and a head camera that follow the Quest. Each hand package has
+its rig (`<hand>_floating`, the namespace and the Quest app's hands-only profile "<HAND>"), started like any
+robot by its own `sim_minimal.launch.py` (world and rig together, any simulator); teleop then drives it.
+
+```sh
+# 1. world and rig (gz | mujoco | isaac; isaac: start urdf2usd_ros/scripts/isaac_sim.sh on the host first)
+ros2 launch en02_op_description sim_minimal.launch.py simulator:=mujoco world_model:=rcw2026_arena \
+  robot_coords_x:=1.986 robot_coords_y:=-3.659 robot_coords_Y:=0.7854
+# 2. the Quest endpoint, retargeting, head follow and the recorder
+ros2 launch sobits_teleop sobits_teleop.launch.py robot_name:=en02_op_floating use_sim_time:=true \
+  hand_left_type:=en02_op hand_right_type:=en02_op hand_retarget:=both floating_input:=hand record:=true
+```
+
+YUBI: `yubi_description` and `robot_name:=yubi_floating` with `hand_*_type:=yubi` (and `yubi_model`). `robot_name:=<hand>_floating`
+sets `device:=quest`; the hands follow the controllers or the tracked hands through `hand_retarget` and the head
+camera follows the headset. With the controllers the fingers use SOBIT HOME's buttons (the `sobits_teleop` node with
+`config/floating/quest.yaml`, the hand part of `config/sobit_home/quest.yaml`); tracked hands are retargeted. Give the rig and teleop the same hands (`hand_left_type` /
+`hand_right_type`, one may be `none`). The rig's options are listed by its `--show-args`, teleop's (`floating_input`,
+`hand_roll`, `record`, `task`) in `launch/include/floating_teleop.launch.py`. Without a simulator: the hand package's
+`robot.launch.py simulator:=mock` (mock hardware, hands fixed to the world, no head camera).
+
+Every robot with `device:=quest` (not only the floating rigs) also gets:
+- `quest_record_bridge`: the app's Record / Save / Discard (shown while a recorder runs) reach
+  `/<robot_name>/vla_rosbag_collection`, the same recorder the gamepad buttons drive.
+- the app's Input switch (shown while `hand_retarget` runs): `controller` leaves the fingers to the Joy buttons,
+  `hand` retargets the tracked hand. Retargeted sides keep their Joy hand mappings for this.
+
+#### One hand without a robot (`hand_standalone.launch.py`)
+
+A single EN02-OP or YUBI hand, fixed or floating, on mock hardware, Gazebo or its servos, for testing
+retargeting (`retarget:=true`; `fake_hand:=true` replaces the Quest with `fake_quest_hand.py`):
+
+```sh
+ros2 launch sobits_teleop hand_standalone.launch.py hand:=en02_op side:=right mount:=floating hardware:=mock
+```
+
+Arguments: `hand` (`en02_op` | `yubi`), `side`, `mount` (`fixed` | `floating`), `hardware` (`mock` | `gz` | `dynamixel`),
+`variant` (YUBI build), `port`, `rviz`, `gz_gui`, `world`, `retarget`, `backend` (`rules` | `dex`), `fake_hand`,
+`fake_palm`, `hand_roll`.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -432,6 +525,10 @@ servo_bridge:
 
 The bridge clamps targets to the `max_reach` sphere so an out-of-reach hand
 cannot drag the arm into its full-extension singularity.
+
+A launch that includes `launch/include/arm_backend_servo.launch.py` directly (e.g. `sobits_vla_deploy`)
+can pass `servo_params_file:=<yaml>`: an extra params file loaded after `arm_backend_servo.yaml` for the
+servo nodes (per-caller tuning; empty = none).
 
 ##### IK solver (DLS)
 
@@ -548,8 +645,8 @@ The target and end-effector frames are **not** listed here: `quest.yaml` owns
 them and the servo launcher forwards them to the bridge, so they are defined
 once. The C++ defaults still cover them when the bridge runs standalone.
 
-The servo backend requires `ros-$ROS_DISTRO-moveit-servo` (installed by
-`install.sh`) and a running `move_group` under `/{robot_name}` — the launcher
+The servo backend requires `moveit_servo` (declared in `package.xml` and installed by
+`rosdep` via `install.sh`) and a running `move_group` under `/{robot_name}` — the launcher
 fetches the robot model from it at startup.
 
 #### Gripper controls (Quest, both backends)
@@ -666,7 +763,7 @@ The `motion_scale` parameter in `quest.yaml` maps the human arm reach to the rob
 
 #### When to run
 
-Run once per operator, or whenever the robot URDF arm reach changes. The result is pasted into `config/{robot_name}/quest.yaml` under `arm_right.motion_scale` and `arm_left.motion_scale`.
+Run once per operator, or whenever the robot URDF arm reach changes. The result is pasted into `config/{robot_name}/quest.yaml` under `controller_cartesian.arm_right.motion_scale` and `controller_cartesian.arm_left.motion_scale`.
 
 #### Configuration
 
@@ -730,10 +827,11 @@ Update config/sobit_home/quest.yaml:
 Paste the value into `quest.yaml`:
 
 ```yaml
-arm_right:
-  motion_scale: 1.4126
-arm_left:
-  motion_scale: 1.4126
+controller_cartesian:
+  arm_right:
+    motion_scale: 1.4126
+  arm_left:
+    motion_scale: 1.4126
 ```
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
@@ -742,7 +840,7 @@ arm_left:
 
 ### Simulation Mode
 
-When running with a Gazebo simulation, pass `use_sim_time:=true` so all nodes use the simulation clock:
+When running with a simulation (Gazebo, MuJoCo or Isaac Sim), pass `use_sim_time:=true` so all nodes use the simulation clock:
 
 ```sh
 ros2 launch sobits_teleop sobits_teleop.launch.py \

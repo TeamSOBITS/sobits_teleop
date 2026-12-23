@@ -1,0 +1,20 @@
+# EN02-OP for hand_retarget backend:=dex (hand_retarget_dex.DexRetargeter, DexPilot from dex-retargeting).
+# Thumb -> c; index / middle -> l / r, assigned by side from the URDF geometry. Mode = gear (l_mcp, r_mcp mimics it)
+# angle, held fixed; values as in ../en02_op.yaml. scaling_factor: robot / human hand size, tune per operator.
+urdf: {package: en02_op_description, xacro: urdf/en02_op_standalone.urdf.xacro, args: ["mount:=fixed", "hardware:=none"]}
+joint_prefix: "hand_{side}_"
+wrist_link: cmc_link
+thumb: finger_c_tip_link
+fingers: [finger_l_tip_link, finger_r_tip_link]
+outputs: [finger_l_mcp_joint, finger_c_mcp_joint, finger_c_ip_joint, finger_l_pip_joint, finger_l_dip_joint,
+          finger_r_pip_joint, finger_r_dip_joint]
+retargeting: {scaling_factor: 1.0, project_dist: 0.03, escape_dist: 0.05, ignore_mimic_joint: true, low_pass_alpha: -1}
+modes:
+  3finger:
+    fixed:
+      finger_l_mcp_joint: {left: -0.7853, right: 0.7853}
+      finger_r_mcp_joint: {left: -0.7853, right: 0.7853}
+  2finger:
+    fixed:
+      finger_l_mcp_joint: {left: -1.5707, right: 1.5707}
+      finger_r_mcp_joint: {left: -1.5707, right: 1.5707}
