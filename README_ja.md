@@ -630,6 +630,11 @@ controller_cartesian:
 エンドエフェクタであるMoveIt configがあること，`/{robot_name}`名前空間で`move_group`
 が動作していること．
 
+実例：[README_omx_f.md](README_omx_f.md)（ROBOTIS OpenManipulator-Xフォロワー，
+`config/omx_f/`）は，ROBOTISパッケージのクローンやグリッパコントローラの差し替えなど，
+このロボット固有のハードウェア立ち上げ手順をまとめたもので，この汎用ガイドには
+収まらない内容です．
+
 <p align="right">(<a href="#readme-top">上に戻る</a>)</p>
 
 ---

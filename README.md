@@ -651,6 +651,11 @@ Assumptions: arms driven by `joint_trajectory_controller` topic interfaces
 SRDF link is the end-effector, and `move_group` running under
 `/{robot_name}`.
 
+Worked example: [README_omx_f.md](README_omx_f.md) (ROBOTIS OpenManipulator-X
+follower, `config/omx_f/`) covers robot-specific hardware bring-up — cloning
+the ROBOTIS packages, the gripper controller override — that doesn't belong in
+this generic guide.
+
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
 ---
