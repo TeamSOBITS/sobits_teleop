@@ -41,9 +41,8 @@ SOBITSTeleop::SOBITSTeleop(const rclcpp::NodeOptions & options)
     std::bind(&SOBITSTeleop::robot_tf_static_callback, this, std::placeholders::_1));
 
   robot_description_source_node_ = "robot_state_publisher";
-  // An absolute name (e.g. /robot_state_publisher) lets a namespaced teleop node reach a
-  // robot_state_publisher that runs in the global namespace, as OpenManipulator-X does.
-  get_param("robot_description_source_node", robot_description_source_node_);
+  // Set an absolute name for robots whose robot_state_publisher runs outside this namespace.
+  get_param("robot_topic_name.robot_description_node", robot_description_source_node_);
   async_param_client_ = std::make_shared<rclcpp::AsyncParametersClient>(this,
       robot_description_source_node_);
 
