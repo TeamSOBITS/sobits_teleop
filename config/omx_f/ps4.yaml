@@ -6,6 +6,7 @@
     #   []: wrist, up/down tilts, left/right rolls
     #   R2: gripper, left opens, right closes
     # Press the left stick (L3): gripper open <-> close
+    # Press OPTIONS: arm to the home pose, moving a joint with the stick stops it
     controllers_name:
     - controller_joints
     - controller_poses
@@ -79,8 +80,27 @@
       time_from_start: 1.0
       poses:
         poses_name:
+        - home
         - gripper_open
         - gripper_close
+        home:
+          button: 9           # OPTIONS
+          time_from_start: 4.0
+          groups_name:
+          - arm
+          arm:
+            joints_name:
+            - joint1
+            - joint2
+            - joint3
+            - joint4
+            - joint5
+            positions:         # "home" of the ROBOTIS MoveIt config
+            - 0.0
+            - -1.57
+            - 1.57
+            - 1.57
+            - 0.0
         gripper_open:
           button: -1
           groups_name:
