@@ -1088,6 +1088,16 @@ bool SOBITSTeleop::lookup_quest_frame(
 void SOBITSTeleop::process_joints()
 {
   std::map<std::string, trajectory_msgs::msg::JointTrajectory> trajs;
+  const auto add = [&trajs, this](const JointMap & m, double position) {
+      auto & traj = trajs[m.joint_trajectory_topic];
+      if (traj.points.empty()) {
+        traj.points.emplace_back();
+        traj.points[0].time_from_start = rclcpp::Duration::from_seconds(dt());
+      }
+      traj.joint_names.push_back(m.joint_name);
+      traj.points[0].positions.push_back(position);
+    };
+  std::vector<const JointMap *> idle;
 
   for (auto &[name, m] : joint_mappings_) {
 
@@ -1118,6 +1128,7 @@ void SOBITSTeleop::process_joints()
       if (jog.settled && std::abs(measured - jog.rest) > kJogMovedTolerance * m.max_lead) {
         jog.command = NAN;
       }
+      idle.push_back(&m);
       continue;
     }
     jog.idle_s = 0.0;
@@ -1131,14 +1142,21 @@ void SOBITSTeleop::process_joints()
     if (!clamp_to_limits_checked(m.joint_name, target)) {continue;}
     jog.command = target;
 
-    auto & traj = trajs[m.joint_trajectory_topic];
-    traj.joint_names.push_back(m.joint_name);
-    if (traj.points.empty()) {
-      trajectory_msgs::msg::JointTrajectoryPoint p;
-      p.positions = {target};
-      p.time_from_start = rclcpp::Duration::from_seconds(dt());
-      traj.points.push_back(p);
-    } else {traj.points[0].positions.push_back(target);}
+    add(m, target);
+  }
+
+  // Name every joint of a moving group: controllers may hold an unnamed joint at its measured
+  // position, which lowers it with each message.
+  for (const JointMap * m : idle) {
+    if (!trajs.count(m->joint_trajectory_topic)) {continue;}
+    JogState & jog = jog_[m->joint_name];
+    if (!std::isfinite(jog.command)) {
+      double hold = joint_pos_[m->joint_name];
+      if (!clamp_to_limits_checked(m->joint_name, hold)) {continue;}
+      jog = JogState{};
+      jog.command = hold;
+    }
+    add(*m, jog.command);
   }
 
   for (auto & tj : trajs) {
