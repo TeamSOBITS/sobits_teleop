@@ -138,7 +138,7 @@ controller_poses:
       enable_axis: 6      # hold the trigger
       axis: 4             # stick sweeps the grip
       axis_sign: -1
-      speed: 0.6
+      speed: 12.0
 ```
 
 Both endpoints must define the same group and share joints, or the blend is

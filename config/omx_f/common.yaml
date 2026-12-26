@@ -1,0 +1,10 @@
+/**:
+  ros__parameters:
+    robot_topic_name:
+      # The OMX bringup runs outside the /omx_f namespace, hence the absolute names.
+      robot_description_node: /robot_state_publisher
+      joint_states_topic: /joint_states
+      joint_trajectory_topic:
+        arm: /arm_controller/joint_trajectory
+        # Needs a JointTrajectoryController; the stock OMX config has a GripperActionController.
+        gripper: /gripper_controller/joint_trajectory

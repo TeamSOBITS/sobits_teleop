@@ -22,6 +22,7 @@ Per-robot, always loaded, shared by every device.
     robot_topic_name:
       base_frame: base_footprint    # frame all tracking resolves in
       joint_states_topic: joint_states
+      # robot_description_node: /robot_state_publisher   # only if it runs outside /<robot_name>
       cmd_vel_topic: cmd_vel
       joint_trajectory_topic:       # one entry per joint group
         head:  head_position_controller/joint_trajectory
@@ -57,8 +58,9 @@ controller_joints:
       axis: 0             # the axis that drives the joint
       axis_sign: 1        # -1 to invert
       dominant_over: -1   # only drive while |axis| exceeds this axis
-      speed: 0.1          # rad per 50 ms tick at full deflection
-      fast_speed: 0.5
+      speed: 0.4          # rad/s (m/s if prismatic) at full deflection
+      fast_speed: 1.5
+      max_lead: 0.15      # required: how far the command may run ahead of the joint (rad or m)
 ```
 
 With both `button` and `enable_axis` unset the joint is **always live**.
@@ -128,7 +130,7 @@ controller_poses:
       axis_sign: -1
       to_button: -1           # button alternative for devices with no axis
       from_button: -1
-      speed: 0.6
+      speed: 12.0
 
   cycles:                     # step through poses, one per press
     cycles_name: [grip_toggle]

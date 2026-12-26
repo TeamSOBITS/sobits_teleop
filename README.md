@@ -148,6 +148,7 @@ robot-independent.
     robot_topic_name:   # omitted when the robot has a descriptor
       base_frame: base_footprint
       joint_states_topic: joint_states
+      # robot_description_node: /robot_state_publisher   # only if it runs outside /<robot_name>
       joint_trajectory_topic:
         head:      head_position_controller/joint_trajectory
         body:      body_position_controller/joint_trajectory
@@ -191,8 +192,9 @@ robot-independent.
           axis:        1    # Joystick axis
           axis_sign:   1    # Invert direction if needed
           dominant_over: -1 # Only drive while |axis| exceeds this axis; -1 = off
-          speed:       0.1  # Speed when button pressed
-          fast_speed:  0.5  # Speed when fast_button pressed
+          speed:       0.4  # rad/s (m/s for a prismatic joint) when button pressed
+          fast_speed:  1.5  # Same, when fast_button pressed
+          max_lead:    0.15 # How far the command may run ahead of the joint [rad or m], required
 
     controller_poses:        # Move to predefined poses
       trigger: 8            # Optional modifier button; omit for none
@@ -233,6 +235,20 @@ robot-independent.
 ```
 
 </details>
+
+Jogging adds each step to the last command, not to the measured position: a joint
+that rests below its command (gravity, friction) would otherwise never climb. On
+release nothing is sent and the controller holds the last command. The next jog
+continues from it, or from the measured position if something else moved the
+joint in between.
+
+`max_lead` keeps the command within this distance of the measured position, so a
+blocked joint does not collect command and jump when it comes free. It must be
+larger than the distance the joint rests below its command, and it also sets how
+hard a blocked joint pushes. A joint without `max_lead` is skipped with an error.
+
+If no joy message arrives for 0.5 s (controller unplugged), everything counts as
+released: the base stops and the joints hold their last command.
 
 #### Pose cycles
 
@@ -278,7 +294,7 @@ controller_poses:
       dominant_over: -1   # only drive while |axis| exceeds this axis; -1 = off
       to_button: -1       # button alternative for devices with no axis
       from_button: -1
-      speed: 0.6          # rad per legacy 50 ms tick at full deflection
+      speed: 12.0         # rad/s at full deflection
 ```
 
 The endpoints come from the poses, so the joint values live in one place. The

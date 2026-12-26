@@ -5,6 +5,11 @@ namespace sobits_teleop
 
 // Axis value above which a hold-style axis (trigger/mode switch) reads as "on".
 constexpr double kAxisHoldThreshold = 0.5;
+// Without a joy message for this long, everything counts as released (controller unplugged).
+constexpr std::chrono::milliseconds kJoyTimeout{500};
+// The controller restarts from the measured position at every message: with a longer time it
+// only gets part of the way while jogging, and the joint jumps the rest at release.
+constexpr double kJogTimeFromStart = 0.001;
 
 SOBITSTeleop::SOBITSTeleop(const rclcpp::NodeOptions & options)
 : Node(
@@ -41,6 +46,8 @@ SOBITSTeleop::SOBITSTeleop(const rclcpp::NodeOptions & options)
     std::bind(&SOBITSTeleop::robot_tf_static_callback, this, std::placeholders::_1));
 
   robot_description_source_node_ = "robot_state_publisher";
+  // Set an absolute name for robots whose robot_state_publisher runs outside this namespace.
+  get_param("robot_topic_name.robot_description_node", robot_description_source_node_);
   async_param_client_ = std::make_shared<rclcpp::AsyncParametersClient>(this,
       robot_description_source_node_);
 
@@ -59,8 +66,6 @@ SOBITSTeleop::SOBITSTeleop(const rclcpp::NodeOptions & options)
       "teleop_rate_hz=%.2f is out of sane bounds [1, 1000] — clamping", teleop_rate_hz_);
     teleop_rate_hz_ = std::clamp(teleop_rate_hz_, 1.0, 1000.0);
   }
-  // Config speeds are radians per legacy 50 ms tick; scale so teleop_rate_hz_ doesn't change jog speed.
-  jog_tick_scale_ = (1.0 / teleop_rate_hz_) / 0.05;
 
   timer_ = create_wall_timer(
     std::chrono::duration<double>(1.0 / teleop_rate_hz_),
@@ -158,6 +163,7 @@ bool SOBITSTeleop::clamp_to_limits_checked(const std::string & joint, double & v
 
 void SOBITSTeleop::publish_arm_tracking(const std::string & arm, bool enabled)
 {
+  jog_.clear();  // the arm backend moves the joints
   auto it = arm_track_pubs_.find(arm);
   if (it == arm_track_pubs_.end()) {return;}
   std_msgs::msg::Bool msg;
@@ -463,8 +469,15 @@ void SOBITSTeleop::load_parameters()
             jm.speed);
         get_param("controller_joints." + joint_group + "." + joint_name + ".fast_speed",
             jm.fast_speed);
+        get_param("controller_joints." + joint_group + "." + joint_name + ".max_lead",
+            jm.max_lead);
         jm.joint_trajectory_topic = group_trajectory_topic(joint_group);
         if (jm.joint_trajectory_topic.empty()) {continue;}
+        if (jm.max_lead <= 0.0) {
+          RCLCPP_ERROR(get_logger(), "Joint '%s' needs max_lead > 0 (rad or m) — skipping",
+            joint_name.c_str());
+          continue;
+        }
 
         joint_mappings_[joint_name] = jm;
         joint_pub[jm.joint_trajectory_topic] = this->create_publisher<trajectory_msgs::msg::JointTrajectory>(
@@ -925,6 +938,10 @@ void SOBITSTeleop::joy_callback(const sensor_msgs::msg::Joy::SharedPtr msg)
   // survives until the next tick even if several joy messages arrive between ticks.
   latest_axes_ = msg->axes;
   latest_buttons_ = msg->buttons;
+  // A button still held after a gap is not a new press.
+  if (joy_lost_) {previous_buttons_ = msg->buttons;}
+  joy_lost_ = false;
+  last_joy_time_ = std::chrono::steady_clock::now();
   joy_received_ = true;
 }
 
@@ -999,6 +1016,12 @@ bool SOBITSTeleop::send_pose(
       traj.points.push_back(pt);
 
       it->second->publish(traj);
+      // Only these joints move: a gripper pose must not make the arm jog from where it sags.
+      for (const auto & kv : joint_mappings_) {
+        if (kv.second.joint_trajectory_topic == pg.joint_trajectory_topic) {
+          jog_.erase(kv.second.joint_name);
+        }
+      }
     }
     RCLCPP_INFO(get_logger(), "Sending pose '%s' over %zu joint group(s), %.1f s",
       pose_map.pose_name.c_str(), only ? 1u : pose_map.joint_groups.size(),
@@ -1006,6 +1029,7 @@ bool SOBITSTeleop::send_pose(
     return true;
   }
 
+  jog_.clear();  // the pose moves the joints
   if (!move_to_pose_client_->action_server_is_ready()) {
     RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 3000,
       "move_to_pose action server not ready — skipping pose '%s'", pose_map.pose_name.c_str());
@@ -1079,38 +1103,75 @@ bool SOBITSTeleop::lookup_quest_frame(
 void SOBITSTeleop::process_joints()
 {
   std::map<std::string, trajectory_msgs::msg::JointTrajectory> trajs;
+  const auto add = [&trajs, this](const JointMap & m, double position) {
+      auto & traj = trajs[m.joint_trajectory_topic];
+      if (traj.points.empty()) {
+        traj.points.emplace_back();
+        traj.points[0].time_from_start = rclcpp::Duration::from_seconds(kJogTimeFromStart);
+      }
+      traj.joint_names.push_back(m.joint_name);
+      traj.points[0].positions.push_back(position);
+    };
+  std::vector<const JointMap *> idle;
 
   for (auto &[name, m] : joint_mappings_) {
 
     // Either enable source arms the joint; with neither set it is always live.
     const bool gated = m.button >= 0 || m.enable_axis >= 0;
-    if (gated && !button_down(m.button) && !axis_held(m.enable_axis)) {continue;}
+    const bool enabled = !gated || button_down(m.button) || axis_held(m.enable_axis);
 
-    float axis_val = axis_value(m.axis);
-    if (std::abs(axis_val) < 1e-3) {continue;}
+    const float axis_val = enabled ? static_cast<float>(axis_value(m.axis)) : 0.0f;
     // Shared stick: ignore a push that leans toward the guarded axis.
-    if (m.dominant_over >= 0 &&
-      std::abs(axis_val) <= std::abs(axis_value(m.dominant_over)))
-    {
+    const bool guarded = m.dominant_over >= 0 &&
+      std::abs(axis_val) <= std::abs(axis_value(m.dominant_over));
+    const bool driving = enabled && std::abs(axis_val) >= 1e-3 && !guarded;
+
+    const auto measured_it = joint_pos_.find(m.joint_name);
+    if (measured_it == joint_pos_.end()) {continue;}
+    const double measured = measured_it->second;
+    JogState & jog = jog_[m.joint_name];
+
+    if (!driving) {
+      // Send nothing: the controller holds the last command. Sending the measured position
+      // would lower a sagging joint at every release.
+      jog.idle_s += tick_period();
+      if (!jog.settled && jog.idle_s >= kJogSettleTime) {
+        jog.settled = true;
+        jog.rest = measured;
+      }
+      // Something else moved the joint: the next jog starts where it is now.
+      if (jog.settled && std::abs(measured - jog.rest) > kJogMovedTolerance * m.max_lead) {
+        jog.command = NAN;
+      }
+      idle.push_back(&m);
       continue;
     }
+    jog.idle_s = 0.0;
+    jog.settled = false;
 
     const bool fast = button_down(m.fast_button) || axis_held(m.fast_axis);
-
-    // Config speeds are radians per legacy 50 ms tick — scale to the actual loop rate.
-    double delta_pos = axis_val * m.axis_sign * (fast ? m.fast_speed : m.speed) * jog_tick_scale_;
-    double target = joint_pos_[m.joint_name] + delta_pos;
+    const double step =
+      axis_val * m.axis_sign * (fast ? m.fast_speed : m.speed) * tick_period();
+    double target = std::clamp((std::isfinite(jog.command) ? jog.command : measured) + step,
+        measured - m.max_lead, measured + m.max_lead);
     if (!clamp_to_limits_checked(m.joint_name, target)) {continue;}
-    joint_pos_[m.joint_name] = target;
+    jog.command = target;
 
-    auto & traj = trajs[m.joint_trajectory_topic];
-    traj.joint_names.push_back(m.joint_name);
-    if (traj.points.empty()) {
-      trajectory_msgs::msg::JointTrajectoryPoint p;
-      p.positions = {joint_pos_[m.joint_name]};
-      p.time_from_start = rclcpp::Duration::from_seconds(dt());
-      traj.points.push_back(p);
-    } else {traj.points[0].positions.push_back(joint_pos_[m.joint_name]);}
+    add(m, target);
+  }
+
+  // Name every joint of a moving group: controllers may hold an unnamed joint at its measured
+  // position, which lowers it with each message.
+  for (const JointMap * m : idle) {
+    if (!trajs.count(m->joint_trajectory_topic)) {continue;}
+    JogState & jog = jog_[m->joint_name];
+    if (!std::isfinite(jog.command)) {
+      double hold = joint_pos_[m->joint_name];
+      if (!clamp_to_limits_checked(m->joint_name, hold)) {continue;}
+      jog = JogState{};
+      jog.command = hold;
+    }
+    add(*m, jog.command);
   }
 
   for (auto & tj : trajs) {
@@ -1172,7 +1233,7 @@ void SOBITSTeleop::process_pose_blends()
     }
 
     const bool toward_to = deflection > 0.0;
-    const double step = bl.speed * std::abs(deflection) * jog_tick_scale_;
+    const double step = bl.speed * std::abs(deflection) * tick_period();
 
     for (const auto & bg : bl.groups) {
       trajectory_msgs::msg::JointTrajectory traj;
@@ -1185,6 +1246,7 @@ void SOBITSTeleop::process_pose_blends()
         if ((goal > cur && next > goal) || (goal < cur && next < goal)) {next = goal;}
         if (!clamp_to_limits_checked(jn, next)) {continue;}
         joint_pos_[jn] = next;
+        jog_.erase(jn);
         traj.joint_names.push_back(jn);
         pt.positions.push_back(next);
       }
@@ -1358,6 +1420,12 @@ void SOBITSTeleop::process_tracked_group(QuestTrackedGroup & g)
 void SOBITSTeleop::teleop()
 {
   if (!joy_received_) {return;}
+  if (!joy_lost_ && std::chrono::steady_clock::now() - last_joy_time_ > kJoyTimeout) {
+    joy_lost_ = true;
+    std::fill(latest_axes_.begin(), latest_axes_.end(), 0.0f);
+    std::fill(latest_buttons_.begin(), latest_buttons_.end(), 0);
+    RCLCPP_WARN(get_logger(), "No joy messages: stopping, everything counts as released");
+  }
   if (requires_joint_states_ && !joint_state_initialized_) {return;}
 
   process_joints();

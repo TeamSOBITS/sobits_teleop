@@ -144,6 +144,7 @@ configは同梱済みで，新しいロボットへの移植はこのディレ�
     robot_topic_name:   # ディスクリプタを持つロボットでは省略
       base_frame: base_footprint
       joint_states_topic: joint_states
+      # robot_description_node: /robot_state_publisher   # /<robot_name>の外で動く場合のみ
       joint_trajectory_topic:
         head:      head_position_controller/joint_trajectory
         body:      body_position_controller/joint_trajectory
@@ -187,8 +188,9 @@ configは同梱済みで，新しいロボットへの移植はこのディレ�
           axis:        1    # ジョイスティック軸
           axis_sign:   1    # 正負を反転する場合は-1
           dominant_over: -1 # この軸より大きい間だけ駆動．-1で無効
-          speed:       0.1  # 通常速度
-          fast_speed:  0.5  # 高速モード時の速度
+          speed:       0.4  # 通常速度 [rad/s]（直動関節は[m/s]）
+          fast_speed:  1.5  # 高速モード時の速度（単位は同じ）
+          max_lead:    0.15 # 指令値が関節より先行できる距離 [radまたはm]．必須
 
     controller_poses:        # 定義済みポーズへの移動
       trigger: 8            # 任意の修飾ボタン．不要なら省略
@@ -229,6 +231,20 @@ configは同梱済みで，新しいロボットへの移植はこのディレ�
 ```
 
 </details>
+
+ジョグは実測位置ではなく，最後の指令値に毎回の移動量を加えます．重力や摩擦で
+指令値より低い位置に止まる関節は，実測位置を基準にすると上に動けないためです．
+スティックを離すと何も送らず，コントローラが最後の指令値を保持します．次のジョグは
+その指令値から再開しますが，その間に関節が別の要因で動いた場合は実測位置から
+再開します．
+
+`max_lead`は指令値を実測位置からこの距離以内に保ちます．動きを妨げられた関節に
+指令値がたまり，解放時に飛び出すのを防ぎます．関節が指令値より下がって止まる
+距離より大きくしてください．妨げられた関節が押す強さもこの値で決まります．
+`max_lead`のない関節はエラーを出して無効になります．
+
+joyメッセージが0.5秒届かない場合（コントローラが抜けたときなど）は，すべて離された
+ものとして扱います．台車は停止し，関節は最後の指令値を保持します．
 
 #### ポーズサイクル
 
@@ -273,7 +289,7 @@ controller_poses:
       dominant_over: -1   # この軸より大きい間だけ駆動．-1で無効
       to_button: -1       # 軸のないデバイス用のボタン指定
       from_button: -1
-      speed: 0.6          # 最大変位時の1周期（50 ms換算）あたりrad
+      speed: 12.0         # 最大変位時の速度 [rad/s]
 ```
 
 端点はポーズから取得するため，関節の値の定義は一箇所で済みます．2つのポーズが

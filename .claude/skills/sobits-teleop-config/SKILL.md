@@ -66,7 +66,8 @@ controller_joints:
     joints_name: [head_pan_joint]   # which joints in this group
     head_pan_joint:                 # the entry itself
       axis: 0
-      speed: 0.1
+      speed: 0.4
+      max_lead: 0.15
 ```
 
 So: `controllers_name`, `groups_name`, `joints_name`, `poses_name`,

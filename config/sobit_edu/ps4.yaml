@@ -17,15 +17,17 @@
           fast_button: 6
           axis: 1
           axis_sign: 1
-          speed: 0.1
-          fast_speed: 0.5
+          speed: 0.4
+          fast_speed: 1.5
+          max_lead: 0.15
         head_camera_pan_joint:
           button: 2
           fast_button: 6
           axis: 0
           axis_sign: 1
-          speed: 0.1
-          fast_speed: 0.5
+          speed: 0.4
+          fast_speed: 1.5
+          max_lead: 0.15
       arm:
         joints_name:
         - arm_shoulder_roll_joint
@@ -39,43 +41,49 @@
           fast_button: 6
           axis: 0
           axis_sign: -1
-          speed: 0.1
-          fast_speed: 0.5
+          speed: 0.4
+          fast_speed: 1.5
+          max_lead: 0.15
         arm_shoulder_pitch_joint:
           button: 1
           fast_button: 6
           axis: 1
           axis_sign: -1
-          speed: 0.1
-          fast_speed: 0.5
+          speed: 0.4
+          fast_speed: 1.5
+          max_lead: 0.15
         arm_elbow_pitch_joint:
           button: 0
           fast_button: 6
           axis: 1
           axis_sign: -1
-          speed: 0.1
-          fast_speed: 0.5
+          speed: 0.4
+          fast_speed: 1.5
+          max_lead: 0.15
         arm_forearm_roll_joint:
           button: 0
           fast_button: 6
           axis: 0
           axis_sign: -1
-          speed: 0.1
-          fast_speed: 0.5
+          speed: 0.4
+          fast_speed: 1.5
+          max_lead: 0.15
         arm_wrist_pitch_joint:
           button: 3
           fast_button: 6
           axis: 1
           axis_sign: -1
-          speed: 0.1
-          fast_speed: 0.5
+          speed: 0.4
+          fast_speed: 1.5
+          max_lead: 0.15
         arm_wrist_roll_joint:
           button: 3
           fast_button: 6
           axis: 0
           axis_sign: -1
-          speed: 0.1
-          fast_speed: 0.5
+          speed: 0.4
+          fast_speed: 1.5
+          max_lead: 0.15
     controller_poses:
       trigger: 8
       poses:

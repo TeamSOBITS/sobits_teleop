@@ -12,6 +12,8 @@
 #include <tf2_msgs/msg/tf_message.hpp>
 #include "sobits_interfaces/action/move_to_pose.hpp"
 
+#include <algorithm>
+#include <chrono>
 #include <string>
 #include <map>
 #include <set>
@@ -51,6 +53,8 @@ struct JointMap
   int dominant_over = -1;
   float speed = 0.0f;
   float fast_speed = 0.0f;
+  // How far the command may run ahead of the measured joint (rad or m), required.
+  double max_lead = 0.0;
   double min_pos = 0.0;
   double max_pos = 0.0;
 };
@@ -99,7 +103,7 @@ struct PoseBlendMap
   int to_button = -1;       // button alternative to the axis
   int from_button = -1;
   int dominant_over = -1;   // skip while |axis| <= |this axis| (shared stick)
-  double speed = 0.0;       // rad per legacy 50 ms tick at full deflection
+  double speed = 0.0;       // rad/s at full deflection
 };
 
 // Steps through an ordered list of poses, one per button press.
@@ -294,6 +298,8 @@ private:
 
   bool joint_state_initialized_ = false;
   bool joy_received_ = false;
+  bool joy_lost_ = false;
+  std::chrono::steady_clock::time_point last_joy_time_;
   bool requires_joint_states_ = false;
   bool has_cartesian_groups_ = false;
   // Previous tick's cmd_vel enable state, for edge-triggered stop publish.
@@ -320,6 +326,18 @@ private:
   std::map<std::string, QuestArmMap> quest_arm_mappings_;
   std::map<std::string, QuestTrackedGroup> quest_tracked_groups_;
   std::map<std::string, double> joint_pos_;
+  // Last jog command per joint. A joint under load rests below its command, so the next jog
+  // continues from the command, unless something else moved the joint in between.
+  struct JogState
+  {
+    double command = NAN;
+    double rest = 0.0;      // measured position once settled after the release
+    double idle_s = 0.0;
+    bool settled = false;
+  };
+  std::map<std::string, JogState> jog_;
+  static constexpr double kJogSettleTime = 0.5;      // s
+  static constexpr double kJogMovedTolerance = 0.2;  // fraction of max_lead
   // Frame all Quest tracking resolves in; must be fixed to the arm's root.
   std::string base_frame_ = "base_footprint";
   double teleop_rate_hz_ = 100.0;
@@ -327,8 +345,6 @@ private:
   // Trajectory horizon, always two ticks: one tick stalls the controller on any
   // timer_ jitter, and a horizon past the tick leaves every goal unfinished.
   double dt() const {return 2.0 * tick_period();}
-  // Scales legacy per-50ms-tick config speeds to the actual loop period.
-  double jog_tick_scale_ = 1.0;
 
   std::vector<std::string> poses_name_;
   std::vector<PoseMap> pose_mappings_;
