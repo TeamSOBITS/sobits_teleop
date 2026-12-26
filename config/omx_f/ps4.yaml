@@ -1,7 +1,14 @@
 /**:
   ros__parameters:
+    # Hold a button and push the left stick (L1 as well: fast).
+    #   O:  shoulder, left/right turns, up/down tilts
+    #   /\: elbow, up/down
+    #   []: wrist, up/down tilts, left/right rolls
+    #   R2: gripper, left opens, right closes
+    # Press the left stick (L3): gripper open <-> close
     controllers_name:
     - controller_joints
+    - controller_poses
 
     controller_joints:
       groups_name:
@@ -24,7 +31,7 @@
           fast_speed: 1.0
           max_lead: 0.15
         joint2:
-          button: 0           # X
+          button: 1           # O
           fast_button: 4      # L1
           axis: 1             # left stick up/down
           axis_sign: 1
@@ -48,7 +55,7 @@
           fast_speed: 1.0
           max_lead: 0.30      # wrist: extra lead to push against gravity going up
         joint5:
-          button: 5           # R1
+          button: 3           # []
           fast_button: 4      # L1
           axis: 0             # left stick left/right
           axis_sign: -1
@@ -67,3 +74,36 @@
           speed: 0.2
           fast_speed: 0.4
           max_lead: 0.15
+
+    controller_poses:
+      time_from_start: 1.0
+      poses:
+        poses_name:
+        - gripper_open
+        - gripper_close
+        gripper_open:
+          button: -1
+          groups_name:
+          - gripper
+          gripper:
+            joints_name:
+            - gripper_joint_1
+            positions:
+            - 1.0
+        gripper_close:
+          button: -1
+          groups_name:
+          - gripper
+          gripper:
+            joints_name:
+            - gripper_joint_1
+            positions:
+            - 0.0
+      cycles:
+        cycles_name:
+        - gripper_toggle
+        gripper_toggle:
+          button: 11          # L3
+          poses:
+          - gripper_open
+          - gripper_close
