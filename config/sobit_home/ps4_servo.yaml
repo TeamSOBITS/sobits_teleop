@@ -5,11 +5,13 @@
 #   button 6: deadman (hold to move; the target starts on the EE)
 #   button 2: translation <-> rotation (with the deadman released)
 #   button 3: next arm (with the deadman released)
+#   button 11 / 12 (press the left / right stick): open <-> close the left / right hand
 #   left stick: forward/back and left/right, right stick: up/down
 /**:
   ros__parameters:
     controllers_name:
     - controller_cartesian
+    - controller_poses
     controller_cartesian:
       select_button: 3
       groups_name: [arm_right, arm_left]
@@ -29,3 +31,42 @@
         axes: [1, 0, 4]               # base-frame x, y, z
         linear_speed: 0.06            # m/s at full deflection
         angular_speed: 0.25           # rad/s at full deflection
+    controller_poses:
+      time_from_start: 3.0
+      # Joint values per hand type: config/hands/<hand>.yaml, as for quest.yaml.
+      poses:
+        poses_name:
+        - hand_left_open
+        - hand_left_close
+        - hand_right_open
+        - hand_right_close
+        hand_left_open:
+          button: -1
+          groups_name:
+          - hand_left
+        hand_left_close:
+          button: -1
+          groups_name:
+          - hand_left
+        hand_right_open:
+          button: -1
+          groups_name:
+          - hand_right
+        hand_right_close:
+          button: -1
+          groups_name:
+          - hand_right
+      cycles:
+        cycles_name:
+        - hand_left_toggle
+        - hand_right_toggle
+        hand_left_toggle:
+          button: 11
+          poses:
+          - hand_left_open
+          - hand_left_close
+        hand_right_toggle:
+          button: 12
+          poses:
+          - hand_right_open
+          - hand_right_close

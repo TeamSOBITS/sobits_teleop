@@ -739,6 +739,7 @@ controller_cartesian:
 グループは，同じtarget TFをスティックで動かします．enableを押すとtargetが
 エンドエフェクタに合わせられ，スティックで`robot_topic_name.base_frame`（既定`base_footprint`）上の速度として移動します．
 あとはQuestと同じく`servo_target_bridge`がposeとしてServoへ送ります．
+このファイルにはアームとグリッパ（1回押すごとに開閉）のみを設定しています．関節ごとの操作や台車にはServoなしで起動してください．
 
 ```yaml
 controller_cartesian:
