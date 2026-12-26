@@ -992,7 +992,6 @@ bool SOBITSTeleop::send_pose(
   const PoseMap & pose_map, const std::vector<std::string> & exclude,
   const PoseJointGroup * only)
 {
-  jog_.clear();  // the pose moves the joints
   // YAML-defined pose: publish straight to the controllers, no action server.
   if (!pose_map.joint_groups.empty()) {
     for (const auto & pg : pose_map.joint_groups) {
@@ -1017,6 +1016,12 @@ bool SOBITSTeleop::send_pose(
       traj.points.push_back(pt);
 
       it->second->publish(traj);
+      // Only these joints move: a gripper pose must not make the arm jog from where it sags.
+      for (const auto & kv : joint_mappings_) {
+        if (kv.second.joint_trajectory_topic == pg.joint_trajectory_topic) {
+          jog_.erase(kv.second.joint_name);
+        }
+      }
     }
     RCLCPP_INFO(get_logger(), "Sending pose '%s' over %zu joint group(s), %.1f s",
       pose_map.pose_name.c_str(), only ? 1u : pose_map.joint_groups.size(),
@@ -1024,6 +1029,7 @@ bool SOBITSTeleop::send_pose(
     return true;
   }
 
+  jog_.clear();  // the pose moves the joints
   if (!move_to_pose_client_->action_server_is_ready()) {
     RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 3000,
       "move_to_pose action server not ready — skipping pose '%s'", pose_map.pose_name.c_str());
