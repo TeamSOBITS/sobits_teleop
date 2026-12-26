@@ -144,6 +144,7 @@ configは同梱済みで，新しいロボットへの移植はこのディレ�
     robot_topic_name:   # ディスクリプタを持つロボットでは省略
       base_frame: base_footprint
       joint_states_topic: joint_states
+      # robot_description_node: /robot_state_publisher   # /<robot_name>の外で動く場合のみ
       joint_trajectory_topic:
         head:      head_position_controller/joint_trajectory
         body:      body_position_controller/joint_trajectory
@@ -187,9 +188,9 @@ configは同梱済みで，新しいロボットへの移植はこのディレ�
           axis:        1    # ジョイスティック軸
           axis_sign:   1    # 正負を反転する場合は-1
           dominant_over: -1 # この軸より大きい間だけ駆動．-1で無効
-          speed:       2.0  # 通常速度 [rad/s]
-          fast_speed:  10.0 # 高速モード時の速度 [rad/s]
-          max_lead:    0    # 0より大きいと安定化ジョグ（下記参照）．0で無効（従来通り）
+          speed:       0.4  # 通常速度 [rad/s]（直動関節は[m/s]）
+          fast_speed:  1.5  # 高速モード時の速度（単位は同じ）
+          max_lead:    0.15 # 指令値が関節より先行できる距離 [radまたはm]．必須
 
     controller_poses:        # 定義済みポーズへの移動
       trigger: 8            # 任意の修飾ボタン．不要なら省略
@@ -231,13 +232,16 @@ configは同梱済みで，新しいロボットへの移植はこのディレ�
 
 </details>
 
-従来のジョグは毎ティック`target = measured + step`を送るため，実機の破断摩擦
-や重力がある関節（軽量アームなど）では指令値が実際の関節位置より先行してし
-まい，スティックを離しても収まるまで少しドリフトが続きます．関節の
-`max_lead`を0より大きくすると，指令値を**実測位置**から一定距離の範囲に
-クランプし，離した瞬間に目標値を再送する代わりに1回だけラッチすることで
-ドリフトを防ぎます．関節ごとに設定でき，デフォルトは0（無効）なので，設定
-側で有効にしない限り挙動は変わりません．
+ジョグは実測位置ではなく，最後の指令値に毎回の移動量を加えます．重力や摩擦で
+指令値より低い位置に止まる関節は，実測位置を基準にすると上に動けないためです．
+スティックを離すと何も送らず，コントローラが最後の指令値を保持します．次のジョグは
+その指令値から再開しますが，その間に関節が別の要因で動いた場合は実測位置から
+再開します．
+
+`max_lead`は指令値を実測位置からこの距離以内に保ちます．動きを妨げられた関節に
+指令値がたまり，解放時に飛び出すのを防ぎます．関節が指令値より下がって止まる
+距離より大きくしてください．妨げられた関節が押す強さもこの値で決まります．
+`max_lead`のない関節はエラーを出して無効になります．
 
 #### ポーズサイクル
 
@@ -738,11 +742,6 @@ controller_cartesian:
 こと（`common.yaml`参照），アームごとに1つのplanning groupを持ち，SRDFの最後のリンクが
 エンドエフェクタであるMoveIt configがあること，`/{robot_name}`名前空間で`move_group`
 が動作していること．
-
-実例：[README_omx_f.md](README_omx_f.md)（ROBOTIS OpenManipulator-Xフォロワー，
-`config/omx_f/`）は，ROBOTISパッケージのクローンやグリッパコントローラの差し替えなど，
-このロボット固有のハードウェア立ち上げ手順をまとめたもので，この汎用ガイドには
-収まらない内容です．
 
 <p align="right">(<a href="#readme-top">上に戻る</a>)</p>
 

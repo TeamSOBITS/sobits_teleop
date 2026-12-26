@@ -148,6 +148,7 @@ robot-independent.
     robot_topic_name:   # omitted when the robot has a descriptor
       base_frame: base_footprint
       joint_states_topic: joint_states
+      # robot_description_node: /robot_state_publisher   # only if it runs outside /<robot_name>
       joint_trajectory_topic:
         head:      head_position_controller/joint_trajectory
         body:      body_position_controller/joint_trajectory
@@ -191,9 +192,9 @@ robot-independent.
           axis:        1    # Joystick axis
           axis_sign:   1    # Invert direction if needed
           dominant_over: -1 # Only drive while |axis| exceeds this axis; -1 = off
-          speed:       2.0  # rad/s when button pressed
-          fast_speed:  10.0 # rad/s when fast_button pressed
-          max_lead:    0    # >0 = stabilized jog (see below); 0 = off (legacy)
+          speed:       0.4  # rad/s (m/s for a prismatic joint) when button pressed
+          fast_speed:  1.5  # Same, when fast_button pressed
+          max_lead:    0.15 # How far the command may run ahead of the joint [rad or m], required
 
     controller_poses:        # Move to predefined poses
       trigger: 8            # Optional modifier button; omit for none
@@ -235,13 +236,16 @@ robot-independent.
 
 </details>
 
-Legacy jogging sends `target = measured + step` every tick, which can let the
-command run ahead of a joint with real breakaway friction or gravity (a light
-arm, for example), so releasing the stick lets it keep drifting for a bit
-before it settles. Setting a joint's `max_lead` above 0 clamps the command to
-stay within that many radians of the *measured* position, and latches the
-target once on release instead of resending it. It's per joint and defaults
-to 0 (off), so nothing changes unless a config opts in.
+Jogging adds each step to the last command, not to the measured position: a joint
+that rests below its command (gravity, friction) would otherwise never climb. On
+release nothing is sent and the controller holds the last command. The next jog
+continues from it, or from the measured position if something else moved the
+joint in between.
+
+`max_lead` keeps the command within this distance of the measured position, so a
+blocked joint does not collect command and jump when it comes free. It must be
+larger than the distance the joint rests below its command, and it also sets how
+hard a blocked joint pushes. A joint without `max_lead` is skipped with an error.
 
 #### Pose cycles
 
@@ -756,11 +760,6 @@ Assumptions: arms driven by `joint_trajectory_controller` topic interfaces
 (see `common.yaml`), a MoveIt config with one planning group per arm whose last
 SRDF link is the end-effector, and `move_group` running under
 `/{robot_name}`.
-
-Worked example: [README_omx_f.md](README_omx_f.md) (ROBOTIS OpenManipulator-X
-follower, `config/omx_f/`) covers robot-specific hardware bring-up — cloning
-the ROBOTIS packages, the gripper controller override — that doesn't belong in
-this generic guide.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 

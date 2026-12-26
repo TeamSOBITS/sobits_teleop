@@ -22,6 +22,7 @@ Per-robot, always loaded, shared by every device.
     robot_topic_name:
       base_frame: base_footprint    # frame all tracking resolves in
       joint_states_topic: joint_states
+      # robot_description_node: /robot_state_publisher   # only if it runs outside /<robot_name>
       cmd_vel_topic: cmd_vel
       joint_trajectory_topic:       # one entry per joint group
         head:  head_position_controller/joint_trajectory
@@ -57,10 +58,9 @@ controller_joints:
       axis: 0             # the axis that drives the joint
       axis_sign: 1        # -1 to invert
       dominant_over: -1   # only drive while |axis| exceeds this axis
-      speed: 2.0          # rad/s at full deflection
-      fast_speed: 10.0
-      max_lead: 0         # >0: cap how far (rad) the command leads the joint and
-                          # halt on release; <=0 or omitted = legacy jog
+      speed: 0.4          # rad/s (m/s if prismatic) at full deflection
+      fast_speed: 1.5
+      max_lead: 0.15      # required: how far the command may run ahead of the joint (rad or m)
 ```
 
 With both `button` and `enable_axis` unset the joint is **always live**.
