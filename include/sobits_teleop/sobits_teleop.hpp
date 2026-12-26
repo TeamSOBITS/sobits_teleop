@@ -296,6 +296,10 @@ private:
   std::string topic_group_name(const std::string & topic);
   void process_cmd_vel();
   void process_tracked_group(QuestTrackedGroup & g);
+  // End-effector pose in base_frame_; false (with a warning naming `label`) without TF.
+  bool lookup_end_effector(
+    const std::string & label, const std::string & frame, tf2::Transform & out);
+  void broadcast_in_base(const std::string & child_frame, const tf2::Transform & tf);
   // Integrates and broadcasts the stick-driven cartesian targets.
   void process_joy_cartesian();
   bool joy_cartesian_enable_held(const JoyCartesianMap & m) const;

@@ -45,8 +45,8 @@ SOBITSTeleop::SOBITSTeleop(const rclcpp::NodeOptions & options)
     rclcpp::QoS(100).transient_local().reliable(),
     std::bind(&SOBITSTeleop::robot_tf_static_callback, this, std::placeholders::_1));
 
-  // Set an absolute name for robots whose robot_state_publisher runs outside this namespace.
   robot_description_source_node_ = "robot_state_publisher";
+  // Set an absolute name for robots whose robot_state_publisher runs outside this namespace.
   get_param("robot_topic_name.robot_description_node", robot_description_source_node_);
   async_param_client_ = std::make_shared<rclcpp::AsyncParametersClient>(this,
       robot_description_source_node_);
@@ -276,25 +276,36 @@ double SOBITSTeleop::axis_value(int idx) const
   return (idx >= 0 && idx < static_cast<int>(latest_axes_.size())) ? latest_axes_[idx] : 0.0;
 }
 
+bool SOBITSTeleop::lookup_end_effector(
+  const std::string & label, const std::string & frame, tf2::Transform & out)
+{
+  try {
+    tf2::fromMsg(tf_buffer_->lookupTransform(base_frame_, frame, tf2::TimePointZero,
+      tf2::Duration(0)).transform, out);
+    return true;
+  } catch (tf2::TransformException & ex) {
+    RCLCPP_WARN_THROTTLE(this->get_logger(), *get_clock(), 2000,
+      "%s EE TF lookup failed: %s", label.c_str(), ex.what());
+    return false;
+  }
+}
+
+void SOBITSTeleop::broadcast_in_base(const std::string & child_frame, const tf2::Transform & tf)
+{
+  geometry_msgs::msg::TransformStamped msg;
+  msg.header.stamp = this->now();
+  msg.header.frame_id = base_frame_;
+  msg.child_frame_id = child_frame;
+  msg.transform = tf2::toMsg(tf);
+  tf_broadcaster_->sendTransform(msg);
+}
+
 // EE lookup, latch, soft-start ramp, rate limiter, and target broadcast for one arm.
 void SOBITSTeleop::process_arm(
   const QuestArmMap & m, ArmTrackState & st, bool /*head_tf_ok*/,
   bool arm_enabled)
 {
-  bool ee_ok = false;
-  try {
-    geometry_msgs::msg::TransformStamped ee_msg = tf_buffer_->lookupTransform(
-      base_frame_,
-      m.end_effector_frame_name,
-        tf2::TimePointZero,
-        tf2::Duration(0)
-    );
-    tf2::fromMsg(ee_msg.transform, st.current_tf_ee);
-    ee_ok = true;
-  } catch (tf2::TransformException & ex) {
-    RCLCPP_WARN_THROTTLE(this->get_logger(), *get_clock(), 2000,
-      "%s EE TF lookup failed: %s", m.controller.c_str(), ex.what());
-  }
+  const bool ee_ok = lookup_end_effector(m.controller, m.end_effector_frame_name, st.current_tf_ee);
 
   // Compute raw target in base_footprint space (HMD + scaled controller delta from HMD).
   tf2::Transform T_target;
@@ -390,12 +401,7 @@ void SOBITSTeleop::process_arm(
   }
 
   // Publish target under base_footprint (visualization — stays fixed in robot space).
-  geometry_msgs::msg::TransformStamped target_msg;
-  target_msg.header.stamp = this->now();
-  target_msg.header.frame_id = base_frame_;
-  target_msg.child_frame_id = m.target_frame_name;
-  target_msg.transform = tf2::toMsg(T_pub);
-  tf_broadcaster_->sendTransform(target_msg);
+  broadcast_in_base(m.target_frame_name, T_pub);
 
   // Enable tracking only after the first re-zeroed target is on TF, else a
   // waking backend would plan toward the stale pre-latch target.
@@ -1552,9 +1558,10 @@ void SOBITSTeleop::process_joy_cartesian()
     const bool selected = joy_cartesian_select_button_ < 0 || i == joy_cartesian_selected_;
     const bool enabled = selected && joy_cartesian_enable_held(m);
 
-    if (!enabled) {
+    tf2::Transform T_ee;
+    if (!enabled || !lookup_end_effector(m.group, m.end_effector_frame_name, T_ee)) {
       // Mode switches only with the deadman released, so a press never jerks the arm.
-      if (selected && button_pressed(m.mode_button)) {
+      if (selected && !enabled && button_pressed(m.mode_button)) {
         m.rotation_mode = !m.rotation_mode;
         RCLCPP_INFO(get_logger(), "%s: %s mode", m.group.c_str(),
           m.rotation_mode ? "rotation" : "translation");
@@ -1567,26 +1574,10 @@ void SOBITSTeleop::process_joy_cartesian()
       continue;
     }
 
-    tf2::Transform T_ee;
-    try {
-      tf2::fromMsg(tf_buffer_->lookupTransform(base_frame_, m.end_effector_frame_name,
-        tf2::TimePointZero, tf2::Duration(0)).transform, T_ee);
-    } catch (tf2::TransformException & ex) {
-      RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 2000,
-        "%s EE TF lookup failed: %s", m.group.c_str(), ex.what());
-      if (m.latched) {
-        m.latched = false;
-        publish_arm_tracking(m.group, false);
-      }
-      continue;
-    }
-
-    bool just_latched = false;
-    if (!m.latched) {
-      // Start on the EE so enabling never moves the arm.
-      m.target = T_ee;
+    const bool just_latched = !m.latched;
+    if (just_latched) {
+      m.target = T_ee;  // start on the EE so enabling never moves the arm
       m.latched = true;
-      just_latched = true;
     } else {
       tf2::Vector3 v(0.0, 0.0, 0.0);
       for (int k = 0; k < 3; ++k) {
@@ -1619,12 +1610,7 @@ void SOBITSTeleop::process_joy_cartesian()
       }
     }
 
-    geometry_msgs::msg::TransformStamped target_msg;
-    target_msg.header.stamp = this->now();
-    target_msg.header.frame_id = base_frame_;
-    target_msg.child_frame_id = m.target_frame_name;
-    target_msg.transform = tf2::toMsg(m.target);
-    tf_broadcaster_->sendTransform(target_msg);
+    broadcast_in_base(m.target_frame_name, m.target);
 
     if (just_latched) {
       publish_arm_tracking(m.group, true);
@@ -1669,12 +1655,7 @@ void SOBITSTeleop::teleop()
         current_tf_hmd_ = current_tf;
         current_tf_hmd_odom_ = T_base_hmd;
         // Re-broadcast under base_footprint (RViz visualization).
-        geometry_msgs::msg::TransformStamped hmd_msg;
-        hmd_msg.header.stamp = this->now();
-        hmd_msg.header.frame_id = base_frame_;
-        hmd_msg.child_frame_id = "hmd_link";
-        hmd_msg.transform = tf2::toMsg(T_base_hmd);
-        tf_broadcaster_->sendTransform(hmd_msg);
+        broadcast_in_base("hmd_link", T_base_hmd);
       }
     }
 
@@ -1716,12 +1697,7 @@ void SOBITSTeleop::teleop()
       st.current_tf_odom = T_base_ctrl;
       st.tf_ok = true;
       // Re-broadcast under base_footprint (RViz visualization).
-      geometry_msgs::msg::TransformStamped c_msg;
-      c_msg.header.stamp = this->now();
-      c_msg.header.frame_id = base_frame_;
-      c_msg.child_frame_id = st.controller_echo_frame_name;
-      c_msg.transform = tf2::toMsg(T_base_ctrl);
-      tf_broadcaster_->sendTransform(c_msg);
+      broadcast_in_base(st.controller_echo_frame_name, T_base_ctrl);
     }
 
     // Stale/lost input unlatches its arm — a frozen latch would teleport on the next
