@@ -42,8 +42,8 @@ Meta Questのセットアップについては[こちら](https://github.com/Tea
 
 本パッケージは**ロボット非依存**です．ロボット固有の設定はすべて1つのconfigディレクトリ
 （`config/{robot_name}/`）にまとまっており，起動時に`robot_name:=<名前>`で選択します．
-SOBITSロボット（`sobit_home`、`sobit_pro`、`sobit_edu`、`sobit_mini`、`sobit_light`）用の
-configは同梱済みで，新しいロボットへの移植はこのディレクトリを作成するだけです —
+SOBITSロボット（`sobit_home`、`sobit_pro`、`sobit_edu`、`sobit_mini`、`sobit_light`）と
+ROBOTIS OpenMANIPULATOR `omx_f`用のconfigは同梱済みで，新しいロボットへの移植はこのディレクトリを作成するだけです —
 コードやlaunchの変更は不要です（[新しいロボットへの移植](#新しいロボットへの移植)参照）．
 
 対応入力デバイス：`ps4`、`ps5`、`quest`、`keyboard`
@@ -126,8 +126,9 @@ configは同梱済みで，新しいロボットへの移植はこのディレ�
 |---|---|
 | `common.yaml` | トピック名，ループ周期，台車の速度上限 |
 | `{device}.yaml` | 使用するデバイスのボタン・軸マッピング（`ps5`はロボットに`ps5.yaml`がなければ`ps4.yaml`を使う） |
+| `{device}_servo.yaml` | `use_moveit:=true use_servo:=true`時に`{device}.yaml`の代わりに使うPS4/キーボード用マッピング |
 | `arm_backend_plan.yaml` | Plan-and-replaceアーム追跡バックエンドのチューニング（Quest使用時のみ） |
-| `arm_backend_servo.yaml` | MoveIt Servoアーム追跡バックエンドのチューニング（Quest使用時のみ） |
+| `arm_backend_servo.yaml` | MoveIt Servoアーム追跡バックエンドのチューニング（Quest / PS4 / キーボード） |
 | `arm_scale_calibrator.yaml` | アームリーチキャリブレーションパラメータ（Quest使用時のみ） |
 
 **アームの構成情報**（アームの一覧・planning group・目標/エンドエフェクタのフレーム・
@@ -151,6 +152,11 @@ configは同梱済みで，新しいロボットへの移植はこのディレ�
         arm_left:  arm_left_position_controller/joint_trajectory
         arm_right: arm_right_position_controller/joint_trajectory
       cmd_vel_topic: cmd_vel
+      # 任意．<robot_name>名前空間の外でスタックが動くロボット用（例: omx_f）．
+      # 既定値: base_footprint / robot_state_publisher / /<robot_name>/move_group
+      # base_frame: link0
+      # robot_description_node: /robot_state_publisher
+      # move_group_node: /move_group
 
     # 台車の上限 [m/s, rad/s]．controller_velocityのscaleはこれに対する割合．
     base_max_speed:
@@ -359,7 +365,7 @@ infoログを1行出して従来どおり`common.yaml`を使うため，それ�
 | `joystick_device` | `/dev/input/js0` | ジョイスティックデバイスパス（PS4/PS5のみ） |
 | `ros_ip` | `127.0.0.1` | QuestのTCPエンドポイント（`ros_tcp_endpoint`）の`ROS_IP`．既定値はUSB接続用（launchが`adb reverse tcp:10000 tcp:10000`を実行），Wi-Fi接続ではPCのIPを指定 |
 | `use_ds4drv` | `false` | `ds4drv`を同時起動する（PS4のみ．ds4drvはDualSense非対応のため`ps5`では無視） |
-| `use_moveit` | `false` | アーム追跡バックエンドを起動する（Questのみ） |
+| `use_moveit` | `false` | アーム追跡バックエンドを起動する（plan: Questのみ，Servo: Quest / PS4 / PS5 / キーボード） |
 | `use_servo` | `false` | Plan-and-replaceの代わりにMoveIt Servoバックエンドを使用する（`use_moveit:=true`が必要） |
 | `use_sim_time` | `false` | シミュレーション時刻を使用する（シミュレータ共通） |
 | `hand_left_type` / `hand_right_type` | `en02_op` | 各アームのエンドエフェクタ（`en02_op`，`yubi`，`none`）．ロボットのlaunchと同じ値．ディスクリプタでこれらを宣言するロボット（SOBIT HOME）では，コントローラのプリセットを`config/hands/<hand>.yaml`（`poses`）から取得し，ハンドにない関節のジョグ割り当てを削除し，`none`ではその側のハンド割り当てをすべて削除する |
@@ -492,7 +498,7 @@ ros2 launch sobits_teleop sobits_teleop.launch.py \
   use_servo:=true        # 省略するとPlan-and-replaceバックエンド
 ```
 
-両launcherは`launch/include/`にあり，アーム構成を`quest.yaml`/`common.yaml`から
+両launcherは`launch/include/`にあり，アーム構成をデバイスyaml（`quest.yaml`または`{device}_servo.yaml`）/`common.yaml`から
 注入するため，バックエンドのconfigはチューニングのみです．
 
 #### Plan-and-replaceのチューニング — `config/{robot_name}/arm_backend_plan.yaml`
@@ -641,7 +647,7 @@ servo_bridge:
 `servo_node`を上書きすればそれに追従します．特定のアームだけ変えたい場合は
 `servo_bridge.{arm_name}.*`に直接キーを書けば，テンプレートより優先されます．
 
-ターゲットフレームとエンドエフェクタフレームはここに含めません．`quest.yaml`が
+ターゲットフレームとエンドエフェクタフレームはここに含めません．デバイスyamlが
 それらの定義元であり，servoのlauncherがbridgeへ転送するため，定義は一箇所です．
 bridgeを単体起動した場合はC++側の既定値が使われます．
 
@@ -725,6 +731,32 @@ controller_cartesian:
 関節に割り当て，`controller_cartesian`はアームに解くべき姿勢を与えます．どちらの
 アームバックエンドのlauncherも`controller_cartesian.groups_name`から対象アームを
 決定します．
+
+#### Cartesianグループ（PS4 / キーボード + Servo）
+
+`use_moveit:=true use_servo:=true device:=ps4|keyboard`では`{device}.yaml`の代わりに
+`{device}_servo.yaml`を読み込みます．`axes`を持ち`controller_frame_name`を持たない
+グループは，同じtarget TFをスティックで動かします．enableを押すとtargetが
+エンドエフェクタに合わせられ，スティックで`robot_topic_name.base_frame`（既定`base_footprint`）上の速度として移動します．
+あとはQuestと同じく`servo_target_bridge`がposeとしてServoへ送ります．
+このファイルにはアームとグリッパ（1回押すごとに開閉）のみを設定しています．関節ごとの操作や台車にはServoなしで起動してください．
+
+```yaml
+controller_cartesian:
+  select_button: 3                # 任意: アーム切替（enable離し時）
+  groups_name: [arm_right, arm_left]
+  arm_right:
+    end_effector_frame_name: hand_right_end_effector_link
+    target_frame_name: right_target_link
+    enable_button: 6              # 押している間動く
+    mode_button: 2                # 並進 <-> 回転（enable離し時）
+    axes: [1, 0, 4]               # base座標のx, y, z
+    linear_speed: 0.06            # 最大倒し時 m/s
+    angular_speed: 0.25           # 最大倒し時 rad/s
+```
+
+targetは実際のエンドエフェクタから5 cm / 0.3 rad以上先行しないため，
+リミットで止まったアームがenableを離した瞬間に跳ねることはありません．
 
 <p align="right">(<a href="#readme-top">上に戻る</a>)</p>
 

@@ -19,6 +19,7 @@
 #include <set>
 #include <vector>
 #include <cmath>
+#include <cstdint>
 #include <urdf/model.h>
 
 #include <geometry_msgs/msg/transform_stamped.hpp>
@@ -184,6 +185,27 @@ struct QuestArmMap
   double proximity_angle_threshold = 0.52; // radians (~30 deg, orientation)
 };
 
+// Cartesian group driven by sticks instead of a tracked controller (PS4 /
+// keyboard). It feeds the same target-TF + moveit_track_enabled path as a
+// QuestArmMap, so the arm backend cannot tell the two apart: on enable the
+// target latches onto the EE, then stick deflection integrates it as a velocity.
+struct JoyCartesianMap
+{
+  std::string group;
+  std::string end_effector_frame_name;
+  std::string target_frame_name;
+  std::string trajectory_topic;  // resolved name
+  int enable_button = -1;  // deadman
+  // Rising edge (enable released) toggles translation <-> rotation.
+  int mode_button = -1;
+  std::vector<int64_t> axes{-1, -1, -1};      // base-frame x, y, z
+  double linear_speed = 0.05;   // m/s at full deflection
+  double angular_speed = 0.5;   // rad/s at full deflection
+
+  bool latched = false;
+  bool rotation_mode = false;
+  tf2::Transform target;
+};
 
 // Per-controller-side arm tracking state (one entry per "left"/"right" etc.).
 struct ArmTrackState
@@ -271,6 +293,15 @@ private:
   std::string topic_group_name(const std::string & topic);
   void process_cmd_vel();
   void process_tracked_group(QuestTrackedGroup & g);
+  // End-effector pose in base_frame_; false (with a warning naming `label`) without TF.
+  bool lookup_end_effector(
+    const std::string & label, const std::string & frame, tf2::Transform & out);
+  void broadcast_in_base(const std::string & child_frame, const tf2::Transform & tf);
+  // Integrates and broadcasts the stick-driven cartesian targets.
+  void process_joy_cartesian();
+  bool stick_arm_engaged() const;
+  // True while Servo streams to the controller behind this trajectory topic.
+  bool stick_arm_drives(const std::string & topic);
   // Looks up a Quest frame under base_footprint; rejects stale/invalid TF.
   bool lookup_quest_frame(
     const std::string & quest_frame, tf2::Transform & out,
@@ -325,6 +356,16 @@ private:
   std::map<std::string, JointMap> joint_mappings_;
   std::map<std::string, QuestArmMap> quest_arm_mappings_;
   std::map<std::string, QuestTrackedGroup> quest_tracked_groups_;
+  // Ordered as in groups_name so select_button cycles predictably.
+  std::vector<JoyCartesianMap> joy_cartesian_;
+  // Cycles the active joy cartesian group (enable released); -1 = all groups live.
+  int joy_cartesian_select_button_ = -1;
+  size_t joy_cartesian_selected_ = 0;
+  // Max lead of a stick-driven target over the measured EE. Bounds windup when
+  // the arm cannot follow (reach/joint limit), so releasing never lunges.
+  static constexpr double kJoyCartesianMaxLeadLin = 0.05;  // m
+  static constexpr double kJoyCartesianMaxLeadAng = 0.3;   // rad
+  static constexpr double kJoyCartesianDeadzone = 0.12;
   std::map<std::string, double> joint_pos_;
   // Last jog command per joint. A joint under load rests below its command, so the next jog
   // continues from the command, unless something else moved the joint in between.
@@ -355,7 +396,8 @@ private:
   std::vector<int> latest_buttons_;
   std::vector<int> previous_buttons_;
 
-  std::vector<std::string> quest_groups_;
+  // controller_cartesian.groups_name: Quest-driven and stick-driven arms alike.
+  std::vector<std::string> cartesian_groups_;
 
   bool arm_tracking_ = false;
   // Per-controller-side arm tracking state, keyed by controller ("left"/"right").

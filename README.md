@@ -43,7 +43,8 @@ For Meta Quest setup instructions, please refer to [this repository](https://git
 The package is **robot-agnostic**: everything robot-specific lives in one
 config directory (`config/{robot_name}/`), selected at launch with
 `robot_name:=<name>`. Ready-made configs are provided for the SOBITS robots
-(`sobit_home`, `sobit_pro`, `sobit_edu`, `sobit_mini`, `sobit_light`); porting
+(`sobit_home`, `sobit_pro`, `sobit_edu`, `sobit_mini`, `sobit_light`), plus
+ROBOTIS OpenMANIPULATOR `omx_f`; porting
 to a new robot means writing that directory — no code or launch changes
 (see [Porting to a New Robot](#porting-to-a-new-robot)).
 
@@ -127,8 +128,9 @@ is the only robot-specific part of the package:
 |---|---|
 | `common.yaml` | Topic names, loop rate and base speed limits |
 | `{device}.yaml` | Button/axis mappings for the selected input device (`ps5` falls back to `ps4.yaml` when the robot has no `ps5.yaml`) |
+| `{device}_servo.yaml` | PS4/keyboard mappings used instead of `{device}.yaml` with `use_moveit:=true use_servo:=true` |
 | `arm_backend_plan.yaml` | Plan-and-replace arm-tracking backend tuning (Quest only) |
-| `arm_backend_servo.yaml` | MoveIt Servo arm-tracking backend tuning (Quest only) |
+| `arm_backend_servo.yaml` | MoveIt Servo arm-tracking backend tuning (Quest / PS4 / keyboard) |
 | `arm_scale_calibrator.yaml` | Arm reach calibration parameters (Quest only) |
 
 The **arm identity** — which arms exist, their planning groups, target/EE
@@ -155,6 +157,11 @@ robot-independent.
         arm_left:  arm_left_position_controller/joint_trajectory
         arm_right: arm_right_position_controller/joint_trajectory
       cmd_vel_topic: cmd_vel
+      # Optional, for robots whose stack runs outside the <robot_name> namespace
+      # (e.g. omx_f). Defaults: base_footprint / robot_state_publisher / /<robot_name>/move_group
+      # base_frame: link0
+      # robot_description_node: /robot_state_publisher
+      # move_group_node: /move_group
 
     # Base limits [m/s, rad/s]; controller_velocity scales are fractions of these.
     base_max_speed:
@@ -365,7 +372,7 @@ All options are passed as CLI arguments — no need to edit the launch file.
 | `joystick_device` | `/dev/input/js0` | Joystick device path (PS4/PS5 only) |
 | `ros_ip` | `127.0.0.1` | `ROS_IP` of the Quest TCP endpoint (`ros_tcp_endpoint`); the default suits USB (the launch runs `adb reverse tcp:10000 tcp:10000`), pass the PC's IP for Wi-Fi |
 | `use_ds4drv` | `false` | Launch `ds4drv` alongside (PS4 only; ds4drv does not support the DualSense, so `ps5` ignores it) |
-| `use_moveit` | `false` | Launch an arm-tracking backend (Quest only) |
+| `use_moveit` | `false` | Launch an arm-tracking backend (plan: Quest only; Servo: Quest / PS4 / PS5 / keyboard) |
 | `use_servo` | `false` | Pick the MoveIt Servo backend instead of plan-and-replace (requires `use_moveit:=true`) |
 | `use_sim_time` | `false` | Use simulation clock (any simulator) |
 | `hand_left_type` / `hand_right_type` | `en02_op` | End effector per arm (`en02_op`, `yubi`, `none`), the same values as the robot launch. On a robot whose descriptor declares them (SOBIT HOME) the controller presets come from `config/hands/<hand>.yaml` (`poses`), jog mappings of joints the hand lacks are dropped, and `none` removes the side's hand mappings |
@@ -501,7 +508,7 @@ ros2 launch sobits_teleop sobits_teleop.launch.py \
 ```
 
 Both launchers live in `launch/include/` and inject the arm identity from
-`quest.yaml` / `common.yaml`, so the backend configs are tuning-only.
+the device yaml (`quest.yaml` or `{device}_servo.yaml`) / `common.yaml`, so the backend configs are tuning-only.
 
 #### Plan-and-replace tuning — `config/{robot_name}/arm_backend_plan.yaml`
 
@@ -657,7 +664,7 @@ it follows a `servo_node` override. A single arm can still be handled by
 setting the key directly under `servo_bridge.{arm_name}.*`, which wins over
 the template.
 
-The target and end-effector frames are **not** listed here: `quest.yaml` owns
+The target and end-effector frames are **not** listed here: the device yaml owns
 them and the servo launcher forwards them to the bridge, so they are defined
 once. The C++ defaults still cover them when the bridge runs standalone.
 
@@ -742,6 +749,33 @@ The two blocks are independent: `controller_tracking` maps a frame's motion onto
 named joints, while `controller_cartesian` gives an arm a pose to solve for. Both
 arm-backend launchers read `controller_cartesian.groups_name` to pick the arms
 they drive.
+
+#### Cartesian groups (PS4 / keyboard + Servo)
+
+With `use_moveit:=true use_servo:=true device:=ps4|keyboard` the node loads
+`{device}_servo.yaml` instead of `{device}.yaml`. A group with `axes` and no
+`controller_frame_name` drives the same target TF from the sticks: holding the
+enable latches the target onto the end effector, and the sticks move it as a
+velocity in `robot_topic_name.base_frame` (default `base_footprint`). `servo_target_bridge` then streams it to Servo as
+a pose, exactly as with Quest. These files hold the arm and the gripper (one press opens / closes it);
+for joint-by-joint control or the base, start without Servo.
+
+```yaml
+controller_cartesian:
+  select_button: 3                # optional: next arm (enable released)
+  groups_name: [arm_right, arm_left]
+  arm_right:
+    end_effector_frame_name: hand_right_end_effector_link
+    target_frame_name: right_target_link
+    enable_button: 6              # hold to move
+    mode_button: 2                # translation <-> rotation (enable released)
+    axes: [1, 0, 4]               # base-frame x, y, z
+    linear_speed: 0.06            # m/s at full deflection
+    angular_speed: 0.25           # rad/s at full deflection
+```
+
+The target never leads the measured end effector by more than 5 cm / 0.3 rad,
+so an arm stuck at a limit does not lunge when the enable is released.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 

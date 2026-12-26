@@ -1,0 +1,56 @@
+# MoveIt Servo + ps4 (use_moveit:=true use_servo:=true device:=ps4)
+#
+# Same path as Quest: while the deadman is held, the sticks move the target TF
+# (target_frame_name) and servo_target_bridge streams it to Servo as a pose.
+#   button 6: deadman (hold to move; the target starts on the EE)
+#   button 2: translation <-> rotation (with the deadman released)
+#   button 11 (press the left stick): gripper open <-> close
+#   left stick: forward/back and left/right, right stick: up/down
+/**:
+  ros__parameters:
+    controllers_name:
+    - controller_cartesian
+    - controller_poses
+    controller_cartesian:
+      groups_name: [arm]
+      arm:
+        end_effector_frame_name: hand_end_effector_link
+        target_frame_name: arm_target_link
+        enable_button: 6
+        mode_button: 2
+        axes: [1, 0, 4]               # base-frame x, y, z
+        linear_speed: 0.06            # m/s at full deflection
+        angular_speed: 0.25           # rad/s at full deflection
+    controller_poses:
+      time_from_start: 3.0
+      # Gripper end points as in quest.yaml (metres).
+      poses:
+        poses_name:
+        - hand_open
+        - hand_close
+        hand_open:
+          button: -1
+          groups_name:
+          - end_effector
+          end_effector:
+            joints_name:
+            - hand_joint
+            positions:
+            - 0.029
+        hand_close:
+          button: -1
+          groups_name:
+          - end_effector
+          end_effector:
+            joints_name:
+            - hand_joint
+            positions:
+            - -0.013
+      cycles:
+        cycles_name:
+        - hand_toggle
+        hand_toggle:
+          button: 11
+          poses:               # close first: the gripper boots open
+          - hand_close
+          - hand_open
