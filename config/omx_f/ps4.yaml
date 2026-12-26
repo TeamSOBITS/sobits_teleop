@@ -27,7 +27,7 @@
           button: 0           # X
           fast_button: 4      # L1
           axis: 1             # left stick up/down
-          axis_sign: -1
+          axis_sign: 1
           speed: 0.4
           fast_speed: 1.0
           max_lead: 0.15
@@ -42,15 +42,15 @@
         joint4:
           button: 3           # []
           fast_button: 4      # L1
-          axis: 0             # left stick left/right
-          axis_sign: 1
+          axis: 1             # left stick up/down
+          axis_sign: -1
           speed: 0.4
           fast_speed: 1.0
           max_lead: 0.30      # wrist: extra lead to push against gravity going up
         joint5:
           button: 5           # R1
           fast_button: 4      # L1
-          axis: 1             # left stick up/down
+          axis: 0             # left stick left/right
           axis_sign: -1
           speed: 0.4
           fast_speed: 1.0
@@ -62,7 +62,7 @@
         gripper_joint_1:
           button: 7           # R2
           fast_button: 4      # L1
-          axis: 1             # left stick up/down
+          axis: 0             # left stick, left opens, right closes
           axis_sign: 1
           speed: 0.2
           fast_speed: 0.4

@@ -8,8 +8,8 @@
     #   joint1: hold [1] + a / d
     #   joint2: hold [2] + w / s
     #   joint3: hold [3] + w / s
-    #   joint4: hold [4] + a / d
-    #   joint5: hold [5] + w / s
+    #   joint4: hold [4] + w / s
+    #   joint5: hold [5] + a / d
     #   hold [9] as well for fast_speed
     controllers_name:
     - controller_joints
@@ -37,7 +37,7 @@
           button: 2           # key '2'
           fast_button: 9      # key '9'
           axis: 1             # w / s
-          axis_sign: -1
+          axis_sign: 1
           speed: 0.4
           fast_speed: 1.0
           max_lead: 0.15
@@ -52,15 +52,15 @@
         joint4:
           button: 4           # key '4'
           fast_button: 9      # key '9'
-          axis: 0             # a / d
-          axis_sign: 1
+          axis: 1             # w / s
+          axis_sign: -1
           speed: 0.4
           fast_speed: 1.0
           max_lead: 0.30      # wrist: extra lead to push against gravity going up
         joint5:
           button: 5           # key '5'
           fast_button: 9      # key '9'
-          axis: 1             # w / s
+          axis: 0             # a / d
           axis_sign: -1
           speed: 0.4
           fast_speed: 1.0
