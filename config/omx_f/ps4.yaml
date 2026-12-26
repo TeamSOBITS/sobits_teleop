@@ -117,8 +117,8 @@
           gripper:
             joints_name:
             - gripper_joint_1
-            positions:
-            - 0.0
+            positions:         # fingers meet at -0.10, a little further presses them together
+            - -0.12
       cycles:
         cycles_name:
         - gripper_toggle
