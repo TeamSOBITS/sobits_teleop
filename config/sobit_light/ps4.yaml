@@ -18,17 +18,17 @@
           fast_button: 6
           axis: 1
           axis_sign: -1
-          speed: 2.0
-          fast_speed: 10.0
-          max_lead: 0  # default 0 = off; >0 = max rad the command may lead the joint
+          speed: 0.4
+          fast_speed: 1.5
+          max_lead: 0.15
         head_yaw_joint:
           button: 2
           fast_button: 6
           axis: 0
           axis_sign: 1
-          speed: 2.0
-          fast_speed: 10.0
-          max_lead: 0  # default 0 = off; >0 = max rad the command may lead the joint
+          speed: 0.4
+          fast_speed: 1.5
+          max_lead: 0.15
       manipulator:
         joints_name:
         - arm_shoulder_roll_joint
@@ -42,49 +42,49 @@
           fast_button: 6
           axis: 0
           axis_sign: -1
-          speed: 2.0
-          fast_speed: 10.0
-          max_lead: 0  # default 0 = off; >0 = max rad the command may lead the joint
+          speed: 0.4
+          fast_speed: 1.5
+          max_lead: 0.15
         arm_shoulder_pitch_joint:
           button: 1
           fast_button: 6
           axis: 1
           axis_sign: -1
-          speed: 2.0
-          fast_speed: 10.0
-          max_lead: 0  # default 0 = off; >0 = max rad the command may lead the joint
+          speed: 0.4
+          fast_speed: 1.5
+          max_lead: 0.15
         arm_elbow_pitch_joint:
           button: 0
           fast_button: 6
           axis: 1
           axis_sign: -1
-          speed: 2.0
-          fast_speed: 10.0
-          max_lead: 0  # default 0 = off; >0 = max rad the command may lead the joint
+          speed: 0.4
+          fast_speed: 1.5
+          max_lead: 0.15
         arm_forearm_roll_joint:
           button: 0
           fast_button: 6
           axis: 0
           axis_sign: -1
-          speed: 2.0
-          fast_speed: 10.0
-          max_lead: 0  # default 0 = off; >0 = max rad the command may lead the joint
+          speed: 0.4
+          fast_speed: 1.5
+          max_lead: 0.15
         arm_wrist_pitch_joint:
           button: 3
           fast_button: 6
           axis: 1
           axis_sign: -1
-          speed: 2.0
-          fast_speed: 10.0
-          max_lead: 0  # default 0 = off; >0 = max rad the command may lead the joint
+          speed: 0.4
+          fast_speed: 1.5
+          max_lead: 0.15
         arm_wrist_roll_joint:
           button: 3
           fast_button: 6
           axis: 0
           axis_sign: -1
-          speed: 2.0
-          fast_speed: 10.0
-          max_lead: 0  # default 0 = off; >0 = max rad the command may lead the joint
+          speed: 0.4
+          fast_speed: 1.5
+          max_lead: 0.15
       # Gripper: right stick X jogs hand_joint (prismatic, metres/s;
       # full travel is 0.047 m). Ungated, as on the previous dualshock
       # teleop. Stick right = close.
@@ -95,9 +95,9 @@
           fast_button: 6
           axis: 3
           axis_sign: -1
-          speed: 0.08
-          fast_speed: 0.2
-          max_lead: 0  # default 0 = off; >0 = max rad the command may lead the joint
+          speed: 0.02  # m/s
+          fast_speed: 0.04  # m/s
+          max_lead: 0.005  # m
     controller_poses:
       trigger: 8
       poses:

@@ -87,8 +87,9 @@
           axis: 5
           axis_sign: -1
           dominant_over: 4
-          speed: 12.0
-          fast_speed: 12.0
+          speed: 2.5
+          fast_speed: 2.5
+          max_lead: 0.15
       hand_left:
         joints_name:
         - hand_left_finger_l_mcp_joint
@@ -97,5 +98,6 @@
           axis: 1
           axis_sign: 1
           dominant_over: 0
-          speed: 12.0
-          fast_speed: 12.0
+          speed: 2.5
+          fast_speed: 2.5
+          max_lead: 0.15

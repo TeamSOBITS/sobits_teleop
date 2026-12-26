@@ -22,7 +22,7 @@
           axis_sign: 1
           speed: 0.4
           fast_speed: 1.0
-          max_lead: 0.15      # rad the command may lead the joint; <=0 = legacy jog
+          max_lead: 0.15
         joint2:
           button: 0           # X
           fast_button: 4      # L1

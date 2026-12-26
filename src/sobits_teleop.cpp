@@ -158,6 +158,7 @@ bool SOBITSTeleop::clamp_to_limits_checked(const std::string & joint, double & v
 
 void SOBITSTeleop::publish_arm_tracking(const std::string & arm, bool enabled)
 {
+  jog_.clear();  // the arm backend moves the joints
   auto it = arm_track_pubs_.find(arm);
   if (it == arm_track_pubs_.end()) {return;}
   std_msgs::msg::Bool msg;
@@ -463,10 +464,15 @@ void SOBITSTeleop::load_parameters()
             jm.speed);
         get_param("controller_joints." + joint_group + "." + joint_name + ".fast_speed",
             jm.fast_speed);
-        get_lead_param("controller_joints." + joint_group + "." + joint_name + ".max_lead",
+        get_param("controller_joints." + joint_group + "." + joint_name + ".max_lead",
             jm.max_lead);
         jm.joint_trajectory_topic = group_trajectory_topic(joint_group);
         if (jm.joint_trajectory_topic.empty()) {continue;}
+        if (jm.max_lead <= 0.0) {
+          RCLCPP_ERROR(get_logger(), "Joint '%s' needs max_lead > 0 (rad or m) — skipping",
+            joint_name.c_str());
+          continue;
+        }
 
         joint_mappings_[joint_name] = jm;
         joint_pub[jm.joint_trajectory_topic] = this->create_publisher<trajectory_msgs::msg::JointTrajectory>(
@@ -977,6 +983,7 @@ bool SOBITSTeleop::send_pose(
   const PoseMap & pose_map, const std::vector<std::string> & exclude,
   const PoseJointGroup * only)
 {
+  jog_.clear();  // the pose moves the joints
   // YAML-defined pose: publish straight to the controllers, no action server.
   if (!pose_map.joint_groups.empty()) {
     for (const auto & pg : pose_map.joint_groups) {
@@ -1094,51 +1101,44 @@ void SOBITSTeleop::process_joints()
       std::abs(axis_val) <= std::abs(axis_value(m.dominant_over));
     const bool driving = enabled && std::abs(axis_val) >= 1e-3 && !guarded;
 
-    const bool fast = button_down(m.fast_button) || axis_held(m.fast_axis);
+    const auto measured_it = joint_pos_.find(m.joint_name);
+    if (measured_it == joint_pos_.end()) {continue;}
+    const double measured = measured_it->second;
+    JogState & jog = jog_[m.joint_name];
 
-    // Config speeds are rad/s; integrate over one loop period.
-    const double delta_pos =
-      axis_val * m.axis_sign * (fast ? m.fast_speed : m.speed) * tick_period();
-
-    double out_pos;
-    if (m.max_lead <= 0.0) {
-      // Legacy behaviour — unchanged for robots that do not set max_lead.
-      if (!driving) {continue;}
-      double target = joint_pos_[m.joint_name] + delta_pos;
-      if (!clamp_to_limits_checked(m.joint_name, target)) {continue;}
-      joint_pos_[m.joint_name] = target;
-      out_pos = target;
-    } else {
-      // Stabilized: hold the command within max_lead of the measured joint, and on
-      // release command the current position so it halts instead of coasting on.
-      auto meas_it = joint_pos_.find(m.joint_name);
-      if (meas_it == joint_pos_.end()) {continue;}
-      const double measured = meas_it->second;
-      auto cmd_it = cmd_pos_.emplace(m.joint_name, measured).first;
-
-      if (!driving) {
-        cmd_it->second = measured;
-        if (!joint_active_prev_[m.joint_name]) {continue;}  // idle: controller holds
-        joint_active_prev_[m.joint_name] = false;
-        out_pos = measured;
-      } else {
-        double target = std::clamp(cmd_it->second + delta_pos,
-            measured - m.max_lead, measured + m.max_lead);
-        if (!clamp_to_limits_checked(m.joint_name, target)) {continue;}
-        joint_active_prev_[m.joint_name] = true;
-        cmd_it->second = target;
-        out_pos = target;
+    if (!driving) {
+      // Send nothing: the controller holds the last command. Sending the measured position
+      // would lower a sagging joint at every release.
+      jog.idle_s += tick_period();
+      if (!jog.settled && jog.idle_s >= kJogSettleTime) {
+        jog.settled = true;
+        jog.rest = measured;
       }
+      // Something else moved the joint: the next jog starts where it is now.
+      if (jog.settled && std::abs(measured - jog.rest) > kJogMovedTolerance * m.max_lead) {
+        jog.command = NAN;
+      }
+      continue;
     }
+    jog.idle_s = 0.0;
+    jog.settled = false;
+
+    const bool fast = button_down(m.fast_button) || axis_held(m.fast_axis);
+    const double step =
+      axis_val * m.axis_sign * (fast ? m.fast_speed : m.speed) * tick_period();
+    double target = std::clamp((std::isfinite(jog.command) ? jog.command : measured) + step,
+        measured - m.max_lead, measured + m.max_lead);
+    if (!clamp_to_limits_checked(m.joint_name, target)) {continue;}
+    jog.command = target;
 
     auto & traj = trajs[m.joint_trajectory_topic];
     traj.joint_names.push_back(m.joint_name);
     if (traj.points.empty()) {
       trajectory_msgs::msg::JointTrajectoryPoint p;
-      p.positions = {out_pos};
+      p.positions = {target};
       p.time_from_start = rclcpp::Duration::from_seconds(dt());
       traj.points.push_back(p);
-    } else {traj.points[0].positions.push_back(out_pos);}
+    } else {traj.points[0].positions.push_back(target);}
   }
 
   for (auto & tj : trajs) {
@@ -1213,6 +1213,7 @@ void SOBITSTeleop::process_pose_blends()
         if ((goal > cur && next > goal) || (goal < cur && next < goal)) {next = goal;}
         if (!clamp_to_limits_checked(jn, next)) {continue;}
         joint_pos_[jn] = next;
+        jog_.erase(jn);
         traj.joint_names.push_back(jn);
         pt.positions.push_back(next);
       }
