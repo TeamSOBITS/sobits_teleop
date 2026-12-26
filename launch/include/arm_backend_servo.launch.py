@@ -87,16 +87,25 @@ def _fetch_move_group_params(context, *args, **kwargs):
     from rcl_interfaces.msg import ParameterValue
 
     robot_name = LaunchConfiguration('robot_name').perform(context)
+    device = LaunchConfiguration('device').perform(context)
+    device_config = LaunchConfiguration('device_config').perform(context)
     use_sim_time_str = LaunchConfiguration('use_sim_time').perform(context)
     use_sim_time = use_sim_time_str.lower() in ('true', '1', 'yes')
     # Optional yaml listed after arm_backend_servo.yaml for the servo nodes (per-caller tuning).
     servo_params_file = LaunchConfiguration('servo_params_file').perform(context).strip()
 
-    move_group_node_name = f'/{robot_name}/move_group'
+    pkg_share = get_package_share_directory('sobits_teleop')
+    robot_params = rdp.read_params(f'{pkg_share}/config/{robot_name}/common.yaml')
+
+    # Robots whose MoveIt runs outside <robot_name> (e.g. omx_f: /move_group) name
+    # it in common.yaml; default keeps the /<robot_name>/move_group convention.
+    move_group_node_name = (robot_params.get('robot_topic_name', {}).get('move_group_node')
+                            or f'/{robot_name}/move_group')
 
     # Dedicated rclpy context — launch_ros already owns the default one in-process.
     ctx = rclpy.Context()
-    rclpy.init(context=ctx, args=None)
+    # args=[]: None would parse sys.argv and warn about the launch's `key:=value` args.
+    rclpy.init(context=ctx, args=[])
     fetch_node = None
     try:
         fetch_node = RclpyNode('servo_arms_launch_param_fetch', context=ctx)
@@ -145,18 +154,42 @@ def _fetch_move_group_params(context, *args, **kwargs):
             return values
 
         # ── robot_description / robot_description_semantic ────────────────
-        base_req = GetParameters.Request()
-        base_req.names = ['robot_description', 'robot_description_semantic']
-        base_resp = call_sync(get_params_client, base_req, 'get_parameters(robot_description*)')
+        # One name per call: an unset robot_description would empty the whole batch.
+        base_values = get_params_chunked(
+            ['robot_description', 'robot_description_semantic'],
+            'get_parameters(robot_description*)')
+        robot_description_value = base_values[0].string_value
+        robot_description_semantic_value = base_values[1].string_value
 
-        if len(base_resp.values) < 1 or not base_resp.values[0].string_value:
+        # move_group launched without a URDF (e.g. omx_f_moveit.launch.py) reads
+        # the model from the /robot_description topic and leaves the parameter
+        # unset; fall back to robot_state_publisher's copy.
+        rd_node = robot_params.get('robot_topic_name', {}).get('robot_description_node')
+        if not robot_description_value and rd_node:
+            fetch_node.get_logger().info(
+                f"robot_description unset on '{move_group_node_name}' — "
+                f"fetching it from '{rd_node}'")
+            rd_client = fetch_node.create_client(GetParameters, f'{rd_node}/get_parameters')
+            if not rd_client.wait_for_service(timeout_sec=MOVE_GROUP_WAIT_TIMEOUT_S):
+                raise RuntimeError(
+                    f"arm_backend_servo.launch.py: '{rd_node}' parameter service "
+                    f'not available within {MOVE_GROUP_WAIT_TIMEOUT_S:.0f} s. Aborting launch.')
+            rd_req = GetParameters.Request()
+            rd_req.names = ['robot_description']
+            rd_resp = call_sync(rd_client, rd_req, 'get_parameters(robot_description)')
+            if rd_resp.values:
+                robot_description_value = rd_resp.values[0].string_value
+
+        if not robot_description_value:
             raise RuntimeError(
-                'arm_backend_servo.launch.py: robot_description is empty on move_group — '
-                'aborting launch.')
-
-        robot_description_value = base_resp.values[0].string_value
-        robot_description_semantic_value = (
-            base_resp.values[1].string_value if len(base_resp.values) > 1 else '')
+                f"arm_backend_servo.launch.py: robot_description is empty on "
+                f"'{move_group_node_name}'"
+                + (f" and '{rd_node}'" if rd_node else '')
+                + ' — aborting launch.')
+        if not robot_description_semantic_value:
+            raise RuntimeError(
+                f"arm_backend_servo.launch.py: robot_description_semantic is empty on "
+                f"'{move_group_node_name}' — aborting launch.")
 
         fetch_node.get_logger().info(
             f'robot_description fetched ({len(robot_description_value)} chars)')
@@ -221,7 +254,6 @@ def _fetch_move_group_params(context, *args, **kwargs):
         rclpy.shutdown(context=ctx)
 
     # ── Build the Servo + bridge nodes with the fetched parameters ────────
-    pkg_share = get_package_share_directory('sobits_teleop')
 
     common_model_params = {
         'robot_description': robot_description_value,
@@ -230,28 +262,36 @@ def _fetch_move_group_params(context, *args, **kwargs):
         **kinematics_params,
     }
 
-    # Per-arm identity comes from quest.yaml and the robot descriptor; this yaml carries only
+    # Per-arm identity comes from the device yaml and the robot descriptor; this yaml carries only
     # tuning shared by all nodes.
     servo_yaml = f'{pkg_share}/config/{robot_name}/arm_backend_servo.yaml'
 
-    quest_params = rdp.read_params(f'{pkg_share}/config/{robot_name}/quest.yaml')
+    # The same device yaml as the sobits_teleop node (sobits_teleop.launch.py passes device_config).
+    if not device_config:
+        device_config = f'{device}_servo' if device in ('ps4', 'keyboard') else device
+    device_yaml = f'{pkg_share}/config/{robot_name}/{device_config}.yaml'
+    if not os.path.exists(device_yaml):
+        raise RuntimeError(f'arm_backend_servo.launch.py: {device_yaml} not found.')
+    device_params = rdp.read_params(device_yaml)
     desc = rdp.try_load(robot_name)
-    traj_topics, base_frame = rdp.backend_topics(
-        desc, rdp.read_params(f'{pkg_share}/config/{robot_name}/common.yaml'))
+    traj_topics, base_frame = rdp.backend_topics(desc, robot_params)
 
-    controller_cartesian = quest_params['controller_cartesian']
-    arm_entries = []  # (planning_group, quest controller block)
-    # An arm group is one that names an end effector; the group name IS the
-    # planning group, so no separate list or 'arm' key is needed.
+    controller_cartesian = device_params.get('controller_cartesian') or {}
+    arm_entries = []  # (planning_group, controller_cartesian block)
+    # Same rule as the sobits_teleop node: an arm names an end effector and is
+    # driven by a Quest controller (controller_frame_name) or by sticks (axes).
+    # The group name IS the planning group, so no separate list is needed.
     for group in controller_cartesian.get('groups_name', []):
         block = controller_cartesian.get(group, {})
-        if isinstance(block, dict) and 'end_effector_frame_name' in block:
+        if (isinstance(block, dict) and 'end_effector_frame_name' in block
+                and ('controller_frame_name' in block or 'axes' in block)):
             arm_entries.append((group, block))
     if not arm_entries:
         raise RuntimeError(
-            'arm_backend_servo.launch.py: no controller_cartesian group defines '
-            f"end_effector_frame_name in quest.yaml for robot '{robot_name}' — "
-            'nothing to servo.')
+            f'arm_backend_servo.launch.py: no controller_cartesian group in {device_yaml} '
+            'defines end_effector_frame_name plus controller_frame_name (Quest) or '
+            'axes (PS4/keyboard) — nothing to servo.')
+    print(f'[arm_backend_servo] arms {[a for a, _ in arm_entries]} from {device_yaml}')
 
     servo_nodes = []
     bridge_arm_params = {'servo_bridge.arms': [a for a, _ in arm_entries]}
@@ -280,7 +320,7 @@ def _fetch_move_group_params(context, *args, **kwargs):
         ))
         if desc is not None:
             bridge_arm_params[f'servo_bridge.{arm}.base_frame_name'] = base_frame
-        # quest.yaml is also the authority for what the target TF means.
+        # The device yaml is also the authority for what the target TF means.
         if 'target_frame_name' in block:
             bridge_arm_params[f'servo_bridge.{arm}.target_frame_name'] = \
                 block['target_frame_name']
@@ -310,6 +350,14 @@ def generate_launch_description():
         default_value='sobit_home',
         description='Robot name used to select configuration files and namespace'
     )
+    declare_device_cmd = DeclareLaunchArgument(
+        'device', default_value='quest', description='Input device'
+    )
+    declare_device_config_cmd = DeclareLaunchArgument(
+        'device_config', default_value='',
+        description='Device yaml basename the sobits_teleop node loads (e.g. ps4_servo); '
+                    'empty derives it from device'
+    )
     declare_use_sim_time_cmd = DeclareLaunchArgument(
         'use_sim_time',
         default_value='false',
@@ -324,6 +372,8 @@ def generate_launch_description():
 
     return LaunchDescription([
         declare_robot_name_cmd,
+        declare_device_cmd,
+        declare_device_config_cmd,
         declare_use_sim_time_cmd,
         declare_servo_params_file_cmd,
         OpaqueFunction(function=_fetch_move_group_params),

@@ -10,6 +10,7 @@ from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import (
     AndSubstitution, EqualsSubstitution, LaunchConfiguration, NotSubstitution,
+    PythonExpression,
 )
 from launch_ros.actions import Node
 
@@ -74,28 +75,32 @@ def _make_hand_retarget(context, *args, **kwargs):
     ) for side in _retarget_sides(context) if hands[side] != 'none']
 
 
-def _device_yaml(cfg_dir, device):
-    """config/<robot>/<device>.yaml; ps5 without its own file uses ps4.yaml (same joy layout under the kernel's
-    hid-playstation / hid-sony drivers)."""
-    path = os.path.join(cfg_dir, f'{device}.yaml')
-    if device == 'ps5' and not os.path.exists(path):
-        robot = os.path.basename(cfg_dir)
-        print(f'[sobits_teleop] no config/{robot}/ps5.yaml; device ps5 uses config/{robot}/ps4.yaml '
+def _pick_device_config(context, *args, **kwargs):
+    """device_config: basename of the device yaml. Sticks with Servo use <device>_servo; ps5 without its own file
+    uses the ps4 one (same joy layout under the kernel's hid-playstation / hid-sony drivers)."""
+    robot_name = 'floating' if _floating(context) else LaunchConfiguration('robot_name').perform(context)
+    device = LaunchConfiguration('device').perform(context)
+    servo = device != 'quest' and all(
+        LaunchConfiguration(k).perform(context).lower() == 'true' for k in ('use_moveit', 'use_servo'))
+    suffix = '_servo' if servo else ''
+    cfg_dir = os.path.join(get_package_share_directory('sobits_teleop'), 'config', robot_name)
+    if device == 'ps5' and not os.path.exists(os.path.join(cfg_dir, f'ps5{suffix}.yaml')):
+        print(f'[sobits_teleop] no config/{robot_name}/ps5{suffix}.yaml; device ps5 uses ps4{suffix}.yaml '
               '(DualSense and DualShock 4 share the joy layout)')
-        return os.path.join(cfg_dir, 'ps4.yaml')
-    return path
+        device = 'ps4'
+    print(f'[sobits_teleop] config/{robot_name}/{device}{suffix}.yaml')
+    return [SetLaunchConfiguration('device_config', device + suffix)]
 
 
 def _make_teleop_node(context, *args, **kwargs):
     pkg_name = 'sobits_teleop'
     robot_name = LaunchConfiguration('robot_name').perform(context)
-    device = LaunchConfiguration('device').perform(context)
     # floating rigs: the hand part of SOBIT HOME's mapping (controller input); hand_retarget moves the hands
     floating = _floating(context)
     cfg_dir = os.path.join(get_package_share_directory(pkg_name), 'config',
                            'floating' if floating else robot_name)
     common_yaml = os.path.join(cfg_dir, 'common.yaml')
-    device_yaml = _device_yaml(cfg_dir, device)
+    device_yaml = os.path.join(cfg_dir, LaunchConfiguration('device_config').perform(context) + '.yaml')
 
     sides = [] if floating else _retarget_sides(context)
     hands = _hands(context)
@@ -182,13 +187,13 @@ def generate_launch_description():
     declare_use_moveit_cmd = DeclareLaunchArgument(
         'use_moveit',
         default_value='false',
-        description='Launch MoveIt arm controller for Quest arm teleoperation'
+        description='Enable the arm-tracking backend (plan: Quest only; servo: Quest/PS4/keyboard)'
     )
     declare_use_servo_cmd = DeclareLaunchArgument(
         'use_servo',
         default_value='false',
         description='Use MoveIt Servo pose tracking instead of the plan-and-replace '
-                    'moveit_arm_controller backend (device=quest && use_moveit must also be true)'
+                    'moveit_arm_controller backend (use_moveit must also be true)'
     )
 
     declare_hand_retarget_cmd = DeclareLaunchArgument(
@@ -238,11 +243,13 @@ def generate_launch_description():
         }.items(),
     )
 
-    # Arm-tracking backends (device=quest && use_moveit; use_servo picks exactly one).
+    # Arm-tracking backends (use_moveit; use_servo picks exactly one).
     launch_include_dir = os.path.join(
         get_package_share_directory(pkg_name), 'launch', 'include')
     backend_args = {
         'robot_name': robot_name,
+        'device': device,
+        'device_config': LaunchConfiguration('device_config'),
         'use_sim_time': LaunchConfiguration('use_sim_time'),
     }.items()
 
@@ -261,7 +268,7 @@ def generate_launch_description():
             os.path.join(launch_include_dir, 'arm_backend_servo.launch.py')),
         launch_arguments=backend_args,
         condition=IfCondition(AndSubstitution(AndSubstitution(
-            EqualsSubstitution(LaunchConfiguration('device'), 'quest'),
+            PythonExpression(["'", device, "' in ('quest', 'ps4', 'ps5', 'keyboard')"]),
             LaunchConfiguration('use_moveit')
         ), LaunchConfiguration('use_servo')))
     )
@@ -284,6 +291,8 @@ def generate_launch_description():
         *[DeclareLaunchArgument(n, default_value=d, description=t) for n, d, t in floating_teleop.ARGS],
         # Before controller_input: floating mode sets device
         OpaqueFunction(function=_floating_setup),
+        # Before the teleop node and the servo backend: both read the same device yaml
+        OpaqueFunction(function=_pick_device_config),
         OpaqueFunction(function=_make_teleop_node),
         OpaqueFunction(function=_make_hand_retarget),
         OpaqueFunction(function=_make_record_bridge),

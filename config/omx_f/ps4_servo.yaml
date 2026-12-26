@@ -1,0 +1,141 @@
+# omx_f with MoveIt Servo (use_moveit:=true use_servo:=true device:=ps4)
+# Needs a moveit_servo with moveit2 PR #3750: 2.12.4 always stops arms with fewer than 6 joints ("singularity").
+/**:
+  ros__parameters:
+    # Hold R1: the sticks move the gripper in a straight line
+    #   left stick: forward/back and left/right, right stick: up/down
+    #   L3 still opens and closes the gripper; every other button waits until R1 is released
+    # The rest as in ps4.yaml: O shoulder, /\ elbow, [] wrist, R2 gripper, L1 fast, L3 gripper, OPTIONS home
+    controllers_name:
+    - controller_cartesian
+    - controller_joints
+    - controller_poses
+
+    controller_cartesian:
+      groups_name:
+      - arm
+      arm:
+        end_effector_frame_name: end_effector_link
+        target_frame_name: arm_target_link
+        enable_button: 5            # R1
+        axes: [1, 0, 4]             # link0-frame x, y, z
+        axis_signs: [1.0, 1.0, 1.0]
+        linear_speed: 0.05          # m/s at full deflection
+        deadzone: 0.12
+
+    controller_joints:
+      groups_name:
+      - arm
+      - gripper
+
+      arm:
+        joints_name:
+        - joint1
+        - joint2
+        - joint3
+        - joint4
+        - joint5
+        joint1:
+          button: 1           # O
+          fast_button: 4      # L1
+          axis: 0             # left stick left/right
+          axis_sign: 1
+          speed: 0.4
+          fast_speed: 1.0
+          max_lead: 0.15
+        joint2:
+          button: 1           # O
+          fast_button: 4      # L1
+          axis: 1             # left stick up/down
+          axis_sign: 1
+          speed: 0.4
+          fast_speed: 1.0
+          max_lead: 0.15
+        joint3:
+          button: 2           # /\
+          fast_button: 4      # L1
+          axis: 1             # left stick up/down
+          axis_sign: -1
+          speed: 0.4
+          fast_speed: 1.0
+          max_lead: 0.15
+        joint4:
+          button: 3           # []
+          fast_button: 4      # L1
+          axis: 1             # left stick up/down
+          axis_sign: -1
+          speed: 0.4
+          fast_speed: 1.0
+          max_lead: 0.30      # wrist: extra lead to push against gravity going up
+        joint5:
+          button: 3           # []
+          fast_button: 4      # L1
+          axis: 0             # left stick left/right
+          axis_sign: -1
+          speed: 0.4
+          fast_speed: 1.0
+          max_lead: 0.15
+
+      gripper:
+        joints_name:
+        - gripper_joint_1
+        gripper_joint_1:
+          button: 7           # R2
+          fast_button: 4      # L1
+          axis: 0             # left stick, left opens, right closes
+          axis_sign: 1
+          speed: 0.2
+          fast_speed: 0.4
+          max_lead: 0.15
+
+    controller_poses:
+      time_from_start: 1.0
+      poses:
+        poses_name:
+        - home
+        - gripper_open
+        - gripper_close
+        home:
+          button: 9           # OPTIONS
+          time_from_start: 4.0
+          groups_name:
+          - arm
+          arm:
+            joints_name:
+            - joint1
+            - joint2
+            - joint3
+            - joint4
+            - joint5
+            positions:         # "home" of the ROBOTIS MoveIt config
+            - 0.0
+            - -1.57
+            - 1.57
+            - 1.57
+            - 0.0
+        gripper_open:
+          button: -1
+          groups_name:
+          - gripper
+          gripper:
+            joints_name:
+            - gripper_joint_1
+            positions:
+            - 1.0
+        gripper_close:
+          button: -1
+          groups_name:
+          - gripper
+          gripper:
+            joints_name:
+            - gripper_joint_1
+            positions:         # fingers meet at -0.10, a little further presses them together
+            - -0.12
+      cycles:
+        cycles_name:
+        - gripper_toggle
+        gripper_toggle:
+          button: 11          # L3
+          poses:
+          - gripper_open
+          - gripper_close
