@@ -248,7 +248,6 @@ def generate_launch_description():
         get_package_share_directory(pkg_name), 'launch', 'include')
     backend_args = {
         'robot_name': robot_name,
-        'device': device,
         'device_config': LaunchConfiguration('device_config'),
         'use_sim_time': LaunchConfiguration('use_sim_time'),
     }.items()

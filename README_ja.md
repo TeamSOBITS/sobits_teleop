@@ -747,13 +747,11 @@ controller_cartesian:
   arm_right:
     end_effector_frame_name: hand_right_end_effector_link
     target_frame_name: right_target_link
-    enable_button: 6              # またはenable_axis; 押している間動く
+    enable_button: 6              # 押している間動く
     mode_button: 2                # 並進 <-> 回転（enable離し時）
     axes: [1, 0, 4]               # base座標のx, y, z
-    axis_signs: [1.0, 1.0, 1.0]
     linear_speed: 0.06            # 最大倒し時 m/s
     angular_speed: 0.25           # 最大倒し時 rad/s
-    deadzone: 0.12
 ```
 
 targetは実際のエンドエフェクタから5 cm / 0.3 rad以上先行しないため，

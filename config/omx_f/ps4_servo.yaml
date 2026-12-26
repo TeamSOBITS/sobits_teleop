@@ -19,9 +19,7 @@
         target_frame_name: arm_target_link
         enable_button: 5            # R1
         axes: [1, 0, 4]             # link0-frame x, y, z
-        axis_signs: [1.0, 1.0, 1.0]
         linear_speed: 0.05          # m/s at full deflection
-        deadzone: 0.12
 
     controller_joints:
       groups_name:

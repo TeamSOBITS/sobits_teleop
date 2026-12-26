@@ -195,15 +195,12 @@ struct JoyCartesianMap
   std::string end_effector_frame_name;
   std::string target_frame_name;
   std::string trajectory_topic;  // resolved name
-  int enable_button = -1;
-  int enable_axis = -1;
+  int enable_button = -1;  // deadman
   // Rising edge (enable released) toggles translation <-> rotation.
   int mode_button = -1;
   std::vector<int64_t> axes{-1, -1, -1};      // base-frame x, y, z
-  std::vector<double> axis_signs{1.0, 1.0, 1.0};
   double linear_speed = 0.05;   // m/s at full deflection
   double angular_speed = 0.5;   // rad/s at full deflection
-  double deadzone = 0.1;
 
   bool latched = false;
   bool rotation_mode = false;
@@ -302,7 +299,6 @@ private:
   void broadcast_in_base(const std::string & child_frame, const tf2::Transform & tf);
   // Integrates and broadcasts the stick-driven cartesian targets.
   void process_joy_cartesian();
-  bool joy_cartesian_enable_held(const JoyCartesianMap & m) const;
   bool stick_arm_engaged() const;
   // True while Servo streams to the controller behind this trajectory topic.
   bool stick_arm_drives(const std::string & topic);
@@ -369,6 +365,7 @@ private:
   // the arm cannot follow (reach/joint limit), so releasing never lunges.
   static constexpr double kJoyCartesianMaxLeadLin = 0.05;  // m
   static constexpr double kJoyCartesianMaxLeadAng = 0.3;   // rad
+  static constexpr double kJoyCartesianDeadzone = 0.12;
   std::map<std::string, double> joint_pos_;
   // Last jog command per joint. A joint under load rests below its command, so the next jog
   // continues from the command, unless something else moved the joint in between.

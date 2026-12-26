@@ -222,13 +222,11 @@ controller_cartesian:
   arm_right:
     end_effector_frame_name: hand_right_end_effector_link
     target_frame_name: right_target_link
-    enable_button: 6          # or enable_axis — one is required (deadman)
+    enable_button: 6          # required (deadman)
     mode_button: 2            # translation <-> rotation (enable released)
     axes: [1, 0, 4]           # base-frame x, y, z
-    axis_signs: [1.0, 1.0, 1.0]
     linear_speed: 0.06        # m/s
     angular_speed: 0.25       # rad/s
-    deadzone: 0.12
 ```
 
 The servo launcher reads arm identity from exactly the device yaml the node

@@ -17,7 +17,5 @@
         enable_button: 7
         mode_button: 1
         axes: [1, 0, 4]               # base-frame x, y, z
-        axis_signs: [1.0, 1.0, 1.0]
         linear_speed: 0.06            # m/s at full deflection
         angular_speed: 0.25           # rad/s at full deflection
-        deadzone: 0.12

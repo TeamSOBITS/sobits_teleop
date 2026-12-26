@@ -802,17 +802,9 @@ void SOBITSTeleop::load_parameters()
     for (const auto & group : cartesian_groups_) {
       const std::string p = "controller_cartesian." + group + ".";
       const bool is_arm = has_param(p + "end_effector_frame_name");
-      // controller_frame_name = Quest drives the target; otherwise any stick key
-      // marks a PS4/keyboard arm. Deciding on any stick key (not only `axes`)
-      // keeps a misspelt `axes` reported as a stick-arm error, not a Quest one.
-      static const char * kStickKeys[] = {
-        "axes", "axis_signs", "enable_button", "mode_button",
-        "linear_speed", "angular_speed", "deadzone"};
-      bool has_stick_key = false;
-      for (const char * k : kStickKeys) {
-        has_stick_key = has_stick_key || has_param(p + k);
-      }
-      const bool is_joy = is_arm && !has_param(p + "controller_frame_name") && has_stick_key;
+      // Quest arms name a controller_frame_name, PS4/keyboard arms name their stick axes.
+      const bool is_joy = is_arm && !has_param(p + "controller_frame_name") &&
+        has_param(p + "axes");
 
       if (is_joy) {
         JoyCartesianMap jm{};
@@ -820,41 +812,13 @@ void SOBITSTeleop::load_parameters()
         get_param(p + "end_effector_frame_name", jm.end_effector_frame_name);
         get_param(p + "target_frame_name", jm.target_frame_name);
         get_param(p + "enable_button", jm.enable_button);
-        get_param(p + "enable_axis", jm.enable_axis);
         get_param(p + "mode_button", jm.mode_button);
         get_param(p + "axes", jm.axes);
-        // Accept [1, -1, 1] as well as [1.0, -1.0, 1.0].
-        if (has_param(p + "axis_signs")) {
-          const auto prm = get_parameter(p + "axis_signs");
-          if (prm.get_type() == rclcpp::ParameterType::PARAMETER_INTEGER_ARRAY) {
-            const auto v = prm.as_integer_array();
-            jm.axis_signs.assign(v.begin(), v.end());
-          } else {
-            jm.axis_signs = prm.as_double_array();
-          }
-        }
         get_param(p + "linear_speed", jm.linear_speed);
         get_param(p + "angular_speed", jm.angular_speed);
-        get_param(p + "deadzone", jm.deadzone);
-        // jm.axes defaults to {-1,-1,-1}, so a missing key must be caught here or
-        // the arm would load and silently never move.
-        if (!has_param(p + "axes")) {
+        if (jm.target_frame_name.empty() || jm.axes.size() != 3 || jm.enable_button < 0) {
           RCLCPP_ERROR(get_logger(),
-            "Stick cartesian group '%s' has no 'axes' (check the key spelling) — skipping",
-            group.c_str());
-          continue;
-        }
-        if (jm.target_frame_name.empty() || jm.axes.size() != 3 ||
-          jm.axis_signs.size() != 3)
-        {
-          RCLCPP_ERROR(get_logger(),
-            "Stick cartesian group '%s' needs target_frame_name, 3 axes and 3 "
-            "axis_signs — skipping", group.c_str());
-          continue;
-        }
-        if (jm.enable_button < 0 && jm.enable_axis < 0) {
-          RCLCPP_ERROR(get_logger(),
-            "Stick cartesian group '%s' needs enable_button or enable_axis "
+            "Stick cartesian group '%s' needs target_frame_name, 3 axes and enable_button "
             "(a deadman) — skipping", group.c_str());
           continue;
         }
@@ -1515,11 +1479,6 @@ void SOBITSTeleop::process_tracked_group(QuestTrackedGroup & g)
   }
 }
 
-bool SOBITSTeleop::joy_cartesian_enable_held(const JoyCartesianMap & m) const
-{
-  return button_down(m.enable_button) || axis_held(m.enable_axis);
-}
-
 bool SOBITSTeleop::stick_arm_engaged() const
 {
   return std::any_of(joy_cartesian_.begin(), joy_cartesian_.end(),
@@ -1542,7 +1501,7 @@ void SOBITSTeleop::process_joy_cartesian()
 
   bool any_enabled = false;
   for (const auto & m : joy_cartesian_) {
-    any_enabled = any_enabled || joy_cartesian_enable_held(m);
+    any_enabled = any_enabled || button_down(m.enable_button);
   }
   if (joy_cartesian_select_button_ >= 0 && joy_cartesian_.size() > 1 &&
     !any_enabled && button_pressed(joy_cartesian_select_button_))
@@ -1556,7 +1515,7 @@ void SOBITSTeleop::process_joy_cartesian()
   for (size_t i = 0; i < joy_cartesian_.size(); ++i) {
     auto & m = joy_cartesian_[i];
     const bool selected = joy_cartesian_select_button_ < 0 || i == joy_cartesian_selected_;
-    const bool enabled = selected && joy_cartesian_enable_held(m);
+    const bool enabled = selected && button_down(m.enable_button);
 
     tf2::Transform T_ee;
     if (!enabled || !lookup_end_effector(m.group, m.end_effector_frame_name, T_ee)) {
@@ -1581,10 +1540,8 @@ void SOBITSTeleop::process_joy_cartesian()
     } else {
       tf2::Vector3 v(0.0, 0.0, 0.0);
       for (int k = 0; k < 3; ++k) {
-        const double raw = axis_value(static_cast<int>(m.axes[k])) * m.axis_signs[k];
-        if (std::isfinite(raw) && std::abs(raw) >= m.deadzone) {
-          v[k] = std::clamp(raw, -1.0, 1.0);
-        }
+        const double raw = axis_value(static_cast<int>(m.axes[k]));
+        if (std::abs(raw) >= kJoyCartesianDeadzone) {v[k] = std::clamp(raw, -1.0, 1.0);}
       }
       // Lead bounds apply only while driven, so an idle target holds still.
       if (v.length2() > 0.0) {

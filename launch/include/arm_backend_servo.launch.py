@@ -87,7 +87,6 @@ def _fetch_move_group_params(context, *args, **kwargs):
     from rcl_interfaces.msg import ParameterValue
 
     robot_name = LaunchConfiguration('robot_name').perform(context)
-    device = LaunchConfiguration('device').perform(context)
     device_config = LaunchConfiguration('device_config').perform(context)
     use_sim_time_str = LaunchConfiguration('use_sim_time').perform(context)
     use_sim_time = use_sim_time_str.lower() in ('true', '1', 'yes')
@@ -267,8 +266,6 @@ def _fetch_move_group_params(context, *args, **kwargs):
     servo_yaml = f'{pkg_share}/config/{robot_name}/arm_backend_servo.yaml'
 
     # The same device yaml as the sobits_teleop node (sobits_teleop.launch.py passes device_config).
-    if not device_config:
-        device_config = f'{device}_servo' if device in ('ps4', 'keyboard') else device
     device_yaml = f'{pkg_share}/config/{robot_name}/{device_config}.yaml'
     if not os.path.exists(device_yaml):
         raise RuntimeError(f'arm_backend_servo.launch.py: {device_yaml} not found.')
@@ -350,13 +347,9 @@ def generate_launch_description():
         default_value='sobit_home',
         description='Robot name used to select configuration files and namespace'
     )
-    declare_device_cmd = DeclareLaunchArgument(
-        'device', default_value='quest', description='Input device'
-    )
     declare_device_config_cmd = DeclareLaunchArgument(
-        'device_config', default_value='',
-        description='Device yaml basename the sobits_teleop node loads (e.g. ps4_servo); '
-                    'empty derives it from device'
+        'device_config', default_value='quest',
+        description='Device yaml basename the sobits_teleop node loads (e.g. ps4_servo)'
     )
     declare_use_sim_time_cmd = DeclareLaunchArgument(
         'use_sim_time',
@@ -372,7 +365,6 @@ def generate_launch_description():
 
     return LaunchDescription([
         declare_robot_name_cmd,
-        declare_device_cmd,
         declare_device_config_cmd,
         declare_use_sim_time_cmd,
         declare_servo_params_file_cmd,
