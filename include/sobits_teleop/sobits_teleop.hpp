@@ -12,6 +12,8 @@
 #include <tf2_msgs/msg/tf_message.hpp>
 #include "sobits_interfaces/action/move_to_pose.hpp"
 
+#include <algorithm>
+#include <chrono>
 #include <string>
 #include <map>
 #include <set>
@@ -296,6 +298,8 @@ private:
 
   bool joint_state_initialized_ = false;
   bool joy_received_ = false;
+  bool joy_lost_ = false;
+  std::chrono::steady_clock::time_point last_joy_time_;
   bool requires_joint_states_ = false;
   bool has_cartesian_groups_ = false;
   // Previous tick's cmd_vel enable state, for edge-triggered stop publish.

@@ -5,6 +5,8 @@ namespace sobits_teleop
 
 // Axis value above which a hold-style axis (trigger/mode switch) reads as "on".
 constexpr double kAxisHoldThreshold = 0.5;
+// Without a joy message for this long, everything counts as released (controller unplugged).
+constexpr std::chrono::milliseconds kJoyTimeout{500};
 
 SOBITSTeleop::SOBITSTeleop(const rclcpp::NodeOptions & options)
 : Node(
@@ -933,6 +935,10 @@ void SOBITSTeleop::joy_callback(const sensor_msgs::msg::Joy::SharedPtr msg)
   // survives until the next tick even if several joy messages arrive between ticks.
   latest_axes_ = msg->axes;
   latest_buttons_ = msg->buttons;
+  // A button still held after a gap is not a new press.
+  if (joy_lost_) {previous_buttons_ = msg->buttons;}
+  joy_lost_ = false;
+  last_joy_time_ = std::chrono::steady_clock::now();
   joy_received_ = true;
 }
 
@@ -1405,6 +1411,12 @@ void SOBITSTeleop::process_tracked_group(QuestTrackedGroup & g)
 void SOBITSTeleop::teleop()
 {
   if (!joy_received_) {return;}
+  if (!joy_lost_ && std::chrono::steady_clock::now() - last_joy_time_ > kJoyTimeout) {
+    joy_lost_ = true;
+    std::fill(latest_axes_.begin(), latest_axes_.end(), 0.0f);
+    std::fill(latest_buttons_.begin(), latest_buttons_.end(), 0);
+    RCLCPP_WARN(get_logger(), "No joy messages: stopping, everything counts as released");
+  }
   if (requires_joint_states_ && !joint_state_initialized_) {return;}
 
   process_joints();

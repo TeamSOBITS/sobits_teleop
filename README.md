@@ -247,6 +247,9 @@ blocked joint does not collect command and jump when it comes free. It must be
 larger than the distance the joint rests below its command, and it also sets how
 hard a blocked joint pushes. A joint without `max_lead` is skipped with an error.
 
+If no joy message arrives for 0.5 s (controller unplugged), everything counts as
+released: the base stops and the joints hold their last command.
+
 #### Pose cycles
 
 A `controller_poses` entry listed in `cycles_name` steps through an ordered list
