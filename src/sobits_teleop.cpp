@@ -7,6 +7,9 @@ namespace sobits_teleop
 constexpr double kAxisHoldThreshold = 0.5;
 // Without a joy message for this long, everything counts as released (controller unplugged).
 constexpr std::chrono::milliseconds kJoyTimeout{500};
+// The controller restarts from the measured position at every message: with a longer time it
+// only gets part of the way while jogging, and the joint jumps the rest at release.
+constexpr double kJogTimeFromStart = 0.001;
 
 SOBITSTeleop::SOBITSTeleop(const rclcpp::NodeOptions & options)
 : Node(
@@ -1098,7 +1101,7 @@ void SOBITSTeleop::process_joints()
       auto & traj = trajs[m.joint_trajectory_topic];
       if (traj.points.empty()) {
         traj.points.emplace_back();
-        traj.points[0].time_from_start = rclcpp::Duration::from_seconds(dt());
+        traj.points[0].time_from_start = rclcpp::Duration::from_seconds(kJogTimeFromStart);
       }
       traj.joint_names.push_back(m.joint_name);
       traj.points[0].positions.push_back(position);
