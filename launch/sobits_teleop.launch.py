@@ -3,7 +3,7 @@ import os
 import sys
 
 
-from ament_index_python.packages import get_package_share_directory
+from ament_index_python.packages import get_package_share_directory, PackageNotFoundError
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction, SetLaunchConfiguration
 from launch.conditions import IfCondition
@@ -150,13 +150,16 @@ def _make_wbc(context, *args, **kwargs):
     if LaunchConfiguration('use_wbc').perform(context).lower() != 'true' or _floating(context):
         return []
     robot_name = LaunchConfiguration('robot_name').perform(context)
+    try:
+        wbc_launch = os.path.join(get_package_share_directory('sobits_wbc'), 'launch', 'wbc.launch.py')
+    except PackageNotFoundError:
+        raise RuntimeError('use_wbc:=true needs the package sobits_wbc (github.com/TeamSOBITS/sobits_wbc)')
     desc = rdp.try_load(robot_name)
     # Only robots with a hand per arm have these xacro arguments
     hands = [f'hand_{s}_type:={h}' for s, h in _hands(context).items()
              if desc is not None and f'hand_{s}_type' in desc.urdf.args]
     return [IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(
-            os.path.join(get_package_share_directory('sobits_wbc'), 'launch', 'wbc.launch.py')),
+        PythonLaunchDescriptionSource(wbc_launch),
         launch_arguments={
             'robot': robot_name,
             'use_sim_time': LaunchConfiguration('use_sim_time').perform(context),

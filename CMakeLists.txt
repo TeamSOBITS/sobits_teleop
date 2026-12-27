@@ -26,7 +26,6 @@ find_package(tf2_msgs REQUIRED)
 find_package(tf2_geometry_msgs REQUIRED)
 find_package(tf2_eigen REQUIRED)
 find_package(sobits_interfaces REQUIRED)
-find_package(sobits_wbc REQUIRED)
 find_package(urdf REQUIRED)
 find_package(control_msgs REQUIRED)
 find_package(moveit_ros_planning_interface REQUIRED)
@@ -101,7 +100,6 @@ ament_target_dependencies(
   tf2_ros
   tf2_geometry_msgs
 )
-target_link_libraries(servo_target_bridge_components sobits_wbc::sobits_wbc)
 rclcpp_components_register_node(servo_target_bridge_components
   PLUGIN "sobits_teleop::ServoTargetBridge"
   EXECUTABLE servo_target_bridge
@@ -189,6 +187,10 @@ if(BUILD_TESTING)
 
   ament_add_gtest(test_arm_naming test/test_arm_naming.cpp)
   target_include_directories(test_arm_naming PRIVATE include)
+
+  ament_add_gtest(test_reach_clamp test/test_reach_clamp.cpp)
+  target_include_directories(test_reach_clamp PRIVATE include)
+  ament_target_dependencies(test_reach_clamp tf2_ros)
 
   find_package(ament_cmake_pytest REQUIRED)
   ament_add_pytest_test(test_robot_descriptor_params test/test_robot_descriptor_params.py)
