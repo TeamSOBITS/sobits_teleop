@@ -247,8 +247,6 @@ def generate_launch_description():
             'joystick_device': joystick_device,
             'ros_ip': ros_ip,
             'use_ds4drv': use_ds4drv,
-            'keyboard_config': os.path.join(
-                get_package_share_directory(pkg_name), 'config', 'keyboard_joy.yaml'),
             'use_sim_time': LaunchConfiguration('use_sim_time'),
         }.items(),
     )

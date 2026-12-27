@@ -11,6 +11,9 @@ Shared by two consumers:
                                        devices + gamepad client are needed)
 """
 
+import os
+
+from ament_index_python.packages import get_package_share_directory
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, ExecuteProcess
 from launch.conditions import IfCondition
@@ -120,8 +123,9 @@ def generate_launch_description() -> LaunchDescription:
             'use_ds4drv', default_value='false',
             description='Whether to launch ds4drv alongside a PS4 controller (DualShock 4 only; ignored for ps5)'),
         DeclareLaunchArgument(
-            'keyboard_config', default_value='',
-            description='Key map of keyboard_joy (empty = its own: key n is button n)'),
+            'keyboard_config', default_value=os.path.join(
+                get_package_share_directory('sobits_teleop'), 'config', 'keyboard_joy.yaml'),
+            description='Key map of keyboard_joy'),
         DeclareLaunchArgument(
             'use_sim_time', default_value='false',
             description='Use simulation clock'),
