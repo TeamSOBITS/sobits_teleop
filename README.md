@@ -376,7 +376,7 @@ All options are passed as CLI arguments — no need to edit the launch file.
 | `keyboard_config` | `config/keyboard_joy.yaml` | Key map of the keyboard, e.g. the one of [sobits_vla_tools](https://github.com/TeamSOBITS/sobits_vla_tools), which adds the recording keys |
 | `use_moveit` | `false` | Launch an arm-tracking backend (plan: Quest only; Servo: Quest / PS4 / PS5 / keyboard) |
 | `use_servo` | `false` | Pick the MoveIt Servo backend instead of plan-and-replace (requires `use_moveit:=true`) |
-| `use_wbc` | `false` | Track with the whole-body controller (`sobits_wbc`) instead; needs no `move_group` (Quest only) |
+| `use_wbc` | `false` | Track with the whole-body controller (`sobits_wbc`) instead; needs no `move_group` (Quest / PS4 / PS5 / keyboard) |
 | `wbc_mode` | `arm_only` | `arm_only` keeps the lift where it is, `arm_lift` lets it help |
 | `use_sim_time` | `false` | Use simulation clock (any simulator) |
 | `hand_left_type` / `hand_right_type` | `en02_op` | End effector per arm (`en02_op`, `yubi`, `none`), the same values as the robot launch. On a robot whose descriptor declares them (SOBIT HOME) the controller presets come from `config/hands/<hand>.yaml` (`poses`), jog mappings of joints the hand lacks are dropped, and `none` removes the side's hand mappings |

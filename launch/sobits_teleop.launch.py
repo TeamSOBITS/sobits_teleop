@@ -76,16 +76,20 @@ def _make_hand_retarget(context, *args, **kwargs):
 
 
 def _pick_device_config(context, *args, **kwargs):
-    """device_config: basename of the device yaml. Sticks with Servo use <device>_servo (loaded over <device>.yaml).
+    """device_config: basename of the device yaml. Sticks with Servo or the whole-body controller use
+    <device>_servo (loaded over <device>.yaml).
 
     ps5 and keyboard without their own file use the ps4 one: the DualSense has the same joy layout under the kernel's
     hid-playstation / hid-sony drivers, and config/keyboard_joy.yaml gives the keys the PS4 button numbers.
     """
     robot_name = 'floating' if _floating(context) else LaunchConfiguration('robot_name').perform(context)
     device = LaunchConfiguration('device').perform(context)
-    servo = device != 'quest' and all(
-        LaunchConfiguration(k).perform(context).lower() == 'true' for k in ('use_moveit', 'use_servo'))
-    suffix = '_servo' if servo else ''
+    def on(name):
+        return LaunchConfiguration(name).perform(context).lower() == 'true'
+
+    # The whole-body controller follows the same stick-driven target frame as Servo
+    stick_arm = device != 'quest' and (on('use_wbc') or (on('use_moveit') and on('use_servo')))
+    suffix = '_servo' if stick_arm else ''
     cfg_dir = os.path.join(get_package_share_directory('sobits_teleop'), 'config', robot_name)
     if device in ('ps5', 'keyboard') and not os.path.exists(os.path.join(cfg_dir, f'{device}.yaml')):
         print(f'[sobits_teleop] no config/{robot_name}/{device}.yaml; device {device} uses ps4{suffix}.yaml '
@@ -138,6 +142,27 @@ def _make_teleop_node(context, *args, **kwargs):
         output='screen',
         namespace=robot_name,
         parameters=parameters,
+    )]
+
+
+def _make_wbc(context, *args, **kwargs):
+    """use_wbc: the whole-body controller follows the target frames instead of a MoveIt backend."""
+    if LaunchConfiguration('use_wbc').perform(context).lower() != 'true' or _floating(context):
+        return []
+    robot_name = LaunchConfiguration('robot_name').perform(context)
+    desc = rdp.try_load(robot_name)
+    # Only robots with a hand per arm have these xacro arguments
+    hands = [f'hand_{s}_type:={h}' for s, h in _hands(context).items()
+             if desc is not None and f'hand_{s}_type' in desc.urdf.args]
+    return [IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            os.path.join(get_package_share_directory('sobits_wbc'), 'launch', 'wbc.launch.py')),
+        launch_arguments={
+            'robot': robot_name,
+            'use_sim_time': LaunchConfiguration('use_sim_time').perform(context),
+            'mode': LaunchConfiguration('wbc_mode').perform(context),
+            'xacro_args': ' '.join(hands),
+        }.items(),
     )]
 
 
@@ -207,7 +232,7 @@ def generate_launch_description():
         'use_wbc',
         default_value='false',
         description='Track with the whole-body controller (sobits_wbc) instead of a MoveIt backend '
-                    '(device=quest; use_moveit and use_servo are then ignored)'
+                    '(any device; use_moveit and use_servo are then ignored)'
     )
     declare_wbc_mode_cmd = DeclareLaunchArgument(
         'wbc_mode', default_value='arm_only', choices=['arm_only', 'arm_lift'],
@@ -292,21 +317,6 @@ def generate_launch_description():
             use_moveit_backend), LaunchConfiguration('use_servo')))
     )
 
-    arm_backend_wbc_launch = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(
-            os.path.join(get_package_share_directory('sobits_wbc'), 'launch', 'wbc.launch.py')),
-        launch_arguments={
-            'robot': robot_name,
-            'use_sim_time': LaunchConfiguration('use_sim_time'),
-            'mode': LaunchConfiguration('wbc_mode'),
-            'xacro_args': ['hand_left_type:=', LaunchConfiguration('hand_left_type'),
-                           ' hand_right_type:=', LaunchConfiguration('hand_right_type')],
-        }.items(),
-        condition=IfCondition(AndSubstitution(
-            EqualsSubstitution(LaunchConfiguration('device'), 'quest'),
-            LaunchConfiguration('use_wbc')))
-    )
-
     return LaunchDescription([
         declare_robot_name_cmd,
         declare_device_cmd,
@@ -334,6 +344,6 @@ def generate_launch_description():
         OpaqueFunction(function=_make_record_bridge),
         arm_backend_plan_launch,
         arm_backend_servo_launch,
-        arm_backend_wbc_launch,
+        OpaqueFunction(function=_make_wbc),
         controller_input_launch
     ])

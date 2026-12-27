@@ -368,7 +368,7 @@ infoログを1行出して従来どおり`common.yaml`を使うため，それ�
 | `keyboard_config` | `config/keyboard_joy.yaml` | キーボードのキー配置．記録用のキーを加えた[sobits_vla_tools](https://github.com/TeamSOBITS/sobits_vla_tools)の配置などを指定できる |
 | `use_moveit` | `false` | アーム追跡バックエンドを起動する（plan: Questのみ，Servo: Quest / PS4 / PS5 / キーボード） |
 | `use_servo` | `false` | Plan-and-replaceの代わりにMoveIt Servoバックエンドを使用する（`use_moveit:=true`が必要） |
-| `use_wbc` | `false` | 代わりに全身制御器（`sobits_wbc`）で追従する．`move_group`は不要（Questのみ） |
+| `use_wbc` | `false` | 代わりに全身制御器（`sobits_wbc`）で追従する．`move_group`は不要（Quest / PS4 / PS5 / キーボード） |
 | `wbc_mode` | `arm_only` | `arm_only`は昇降軸を固定，`arm_lift`は昇降軸も使う |
 | `use_sim_time` | `false` | シミュレーション時刻を使用する（シミュレータ共通） |
 | `hand_left_type` / `hand_right_type` | `en02_op` | 各アームのエンドエフェクタ（`en02_op`，`yubi`，`none`）．ロボットのlaunchと同じ値．ディスクリプタでこれらを宣言するロボット（SOBIT HOME）では，コントローラのプリセットを`config/hands/<hand>.yaml`（`poses`）から取得し，ハンドにない関節のジョグ割り当てを削除し，`none`ではその側のハンド割り当てをすべて削除する |
