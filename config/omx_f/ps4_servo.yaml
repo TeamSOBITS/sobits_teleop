@@ -1,5 +1,6 @@
 # omx_f with MoveIt Servo (use_moveit:=true use_servo:=true device:=ps4)
 # Needs a moveit_servo with moveit2 PR #3750: 2.12.4 always stops arms with fewer than 6 joints ("singularity").
+# TeamSOBITS/open_manipulator's install.sh sets it up.
 /**:
   ros__parameters:
     # Hold R1: the sticks move the gripper in a straight line

@@ -28,17 +28,25 @@ def read_params(path):
         return (yaml.safe_load(f) or {})['/**']['ros__parameters']
 
 
+def _topic(desc, topic):
+    """Return a topic for nodes under /<robot_name>: absolute for robots in the root namespace."""
+    return topic if desc.namespace else desc.topic(topic)
+
+
+def _trajectory_topics(desc):
+    return {g.name: _topic(desc, g.command_topic) for g in desc.groups if g.command_topic}
+
+
 def descriptor_params(desc):
-    """Flat node parameters derived from the descriptor (relative topics)."""
+    """Flat node parameters derived from the descriptor (topics as in _topic)."""
     params = {
         'robot_topic_name.base_frame': desc.base_frame,
-        'robot_topic_name.joint_states_topic': desc.joint_states_topic,
+        'robot_topic_name.joint_states_topic': _topic(desc, desc.joint_states_topic),
     }
     if desc.mobile_base is not None:
-        params['robot_topic_name.cmd_vel_topic'] = desc.mobile_base.command_topic
-    for g in desc.groups:
-        if g.command_topic:
-            params[f'robot_topic_name.joint_trajectory_topic.{g.name}'] = g.command_topic
+        params['robot_topic_name.cmd_vel_topic'] = _topic(desc, desc.mobile_base.command_topic)
+    for name, topic in _trajectory_topics(desc).items():
+        params[f'robot_topic_name.joint_trajectory_topic.{name}'] = topic
     return params
 
 
@@ -98,7 +106,7 @@ def backend_topics(desc, common_params):
     topics = dict(topic_cfg.get('joint_trajectory_topic') or {})
     base_frame = topic_cfg.get('base_frame', 'base_footprint')
     if desc is not None:
-        topics.update({g.name: g.command_topic for g in desc.groups if g.command_topic})
+        topics.update(_trajectory_topics(desc))
         base_frame = desc.base_frame
     return topics, base_frame
 

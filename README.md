@@ -44,7 +44,8 @@ The package is **robot-agnostic**: everything robot-specific lives in one
 config directory (`config/{robot_name}/`), selected at launch with
 `robot_name:=<name>`. Ready-made configs are provided for the SOBITS robots
 (`sobit_home`, `sobit_pro`, `sobit_edu`, `sobit_mini`, `sobit_light`), plus
-ROBOTIS OpenMANIPULATOR `omx_f`; porting
+ROBOTIS OpenMANIPULATOR `omx_f` (with
+[our fork](https://github.com/TeamSOBITS/open_manipulator), which holds its robot descriptor); porting
 to a new robot means writing that directory — no code or launch changes
 (see [Porting to a New Robot](#porting-to-a-new-robot)).
 

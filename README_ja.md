@@ -43,7 +43,7 @@ Meta Questのセットアップについては[こちら](https://github.com/Tea
 本パッケージは**ロボット非依存**です．ロボット固有の設定はすべて1つのconfigディレクトリ
 （`config/{robot_name}/`）にまとまっており，起動時に`robot_name:=<名前>`で選択します．
 SOBITSロボット（`sobit_home`、`sobit_pro`、`sobit_edu`、`sobit_mini`、`sobit_light`）と
-ROBOTIS OpenMANIPULATOR `omx_f`用のconfigは同梱済みで，新しいロボットへの移植はこのディレクトリを作成するだけです —
+ROBOTIS OpenMANIPULATOR `omx_f`（ロボット記述子を含む[フォーク版](https://github.com/TeamSOBITS/open_manipulator)を使用）用のconfigは同梱済みで，新しいロボットへの移植はこのディレクトリを作成するだけです —
 コードやlaunchの変更は不要です（[新しいロボットへの移植](#新しいロボットへの移植)参照）．
 
 対応入力デバイス：`ps4`、`ps5`、`quest`、`keyboard`
