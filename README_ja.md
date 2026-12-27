@@ -740,6 +740,7 @@ controller_cartesian:
 エンドエフェクタに合わせられ，スティックで`robot_topic_name.base_frame`（既定`base_footprint`）上の速度として移動します．
 あとはQuestと同じく`servo_target_bridge`がposeとしてServoへ送ります．
 このファイルにはアームとグリッパ（1回押すごとに開閉）のみを設定しています．関節ごとの操作や台車にはServoなしで起動してください．
+`omx_f`と`sobit_pro`の`ps4_servo.yaml`は関節（`sobit_pro`は台車も）の操作も残しており，enableを押している間は止まります．
 
 ```yaml
 controller_cartesian:

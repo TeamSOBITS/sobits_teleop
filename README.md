@@ -759,7 +759,8 @@ With `use_moveit:=true use_servo:=true device:=ps4|keyboard` the node loads
 enable latches the target onto the end effector, and the sticks move it as a
 velocity in `robot_topic_name.base_frame` (default `base_footprint`). `servo_target_bridge` then streams it to Servo as
 a pose, exactly as with Quest. These files hold the arm and the gripper (one press opens / closes it);
-for joint-by-joint control or the base, start without Servo.
+for joint-by-joint control or the base, start without Servo. The `ps4_servo.yaml` of `omx_f` and `sobit_pro` also keep
+the joints (and the base of `sobit_pro`); they wait while the enable is held.
 
 ```yaml
 controller_cartesian:

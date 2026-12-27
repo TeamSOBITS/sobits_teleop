@@ -1,0 +1,48 @@
+# MoveIt Servo + keyboard (use_moveit:=true use_servo:=true device:=keyboard)
+#   key 7: hold to move the hand (w/s: forward/back, a/d: left/right, Up/Down: up/down)
+#   key 5: gripper open <-> close
+/**:
+  ros__parameters:
+    controllers_name:
+    - controller_cartesian
+    - controller_poses
+    controller_cartesian:
+      groups_name: [arm]
+      arm:
+        end_effector_frame_name: hand_end_effector_link
+        target_frame_name: arm_target_link
+        enable_button: 7
+        axes: [1, 0, 4]               # base-frame x, y, z
+        linear_speed: 0.06            # m/s at full deflection
+    controller_poses:
+      time_from_start: 1.0
+      poses:
+        poses_name:
+        - hand_open
+        - hand_close
+        hand_open:
+          button: -1
+          groups_name:
+          - hand
+          hand:
+            joints_name:
+            - hand_joint
+            positions:          # descriptor states open / close, 0.02 rad inside the limits
+            - -1.5508
+        hand_close:
+          button: -1
+          groups_name:
+          - hand
+          hand:
+            joints_name:
+            - hand_joint
+            positions:
+            - -0.02
+      cycles:
+        cycles_name:
+        - hand_toggle
+        hand_toggle:
+          button: 5
+          poses:                # open first: the hand boots closed
+          - hand_open
+          - hand_close

@@ -1377,6 +1377,8 @@ void SOBITSTeleop::process_cmd_vel()
       }
     }
 
+    if (stick_arm_engaged()) {cmd_vel_enabled = false;}  // the sticks belong to the arm
+
     if (cmd_vel_enabled) {
       const double linear_scale =
         cvm_.linear_max * (fast_mode ? cvm_.fast_linear_scale : cvm_.linear_scale);

@@ -77,12 +77,15 @@
           max_lead: 0.15
     controller_poses:
       trigger: 8
+      time_from_start: 1.0
       poses:
         poses_name:
         - initial_pose
         - detecting_pose
         - trash_pose
         - navigation_pose
+        - hand_open
+        - hand_close
         initial_pose:
           button: 2
         detecting_pose:
@@ -91,6 +94,32 @@
           button: 0
         navigation_pose:
           button: 3
+        hand_open:
+          button: -1
+          groups_name:
+          - hand
+          hand:
+            joints_name:
+            - hand_joint
+            positions:          # descriptor states open / close, 0.02 rad inside the limits
+            - -1.5508
+        hand_close:
+          button: -1
+          groups_name:
+          - hand
+          hand:
+            joints_name:
+            - hand_joint
+            positions:
+            - -0.02
+      cycles:
+        cycles_name:
+        - hand_toggle
+        hand_toggle:
+          button: 11  # L3: open <-> close
+          poses:                # open first: the hand boots closed
+          - hand_open
+          - hand_close
     controller_velocity:
       enable_button: 5
       fast_enable_button: 7
