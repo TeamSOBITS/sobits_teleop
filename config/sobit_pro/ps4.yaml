@@ -1,4 +1,4 @@
-# Shared layout of all SOBITS robots, also used by the keyboard: see "PS4 / PS5 / keyboard layout" in the README.
+# Shared layout of all SOBITS robots: see "PS4 / PS5 / keyboard layout" in the README.
 # Two elbows: x + left stick is the upper one, x + right stick the lower one.
 # Gripper: descriptor states open / close, 0.02 rad inside the limits.
 /**:
@@ -38,7 +38,7 @@
         arm_shoulder_1_tilt_joint:
           button: 1  # o
           axis: 1  # left stick up/down
-          axis_sign: -1
+          axis_sign: 1
           speed: 0.4
           max_lead: 0.15
         arm_elbow_upper_1_tilt_joint:

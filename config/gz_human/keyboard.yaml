@@ -1,0 +1,16 @@
+# Shared layout of all SOBITS robots: see "PS4 / PS5 / keyboard layout" in the README.
+# Keys send the PS4 button and axis numbers (config/keyboard_joy.yaml): keep the values the same as in ps4.yaml.
+/**:
+  ros__parameters:
+    controllers_name:
+    - controller_velocity
+    controller_velocity:
+      enable_button: 5  # key f
+      axis_sign: 1
+      linear:
+        x_axis: 1  # i / k
+        y_axis: 0  # j / l
+        scale: 0.2
+      angular:
+        axis: 3  # u / o
+        scale: 0.2

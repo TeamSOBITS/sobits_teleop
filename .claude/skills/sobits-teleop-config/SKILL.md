@@ -18,9 +18,9 @@ directory under `config/{robot_name}/` containing:
 `{device}` is `ps4`, `ps5`, `quest` or `keyboard`. `ps5` and `keyboard` load `ps4.yaml` when
 the robot has no file of their own: `config/keyboard_joy.yaml` gives the keys the PS4 button
 numbers. **One device file loads per run**, alongside `common.yaml` (with Servo,
-`ps4_servo.yaml` on top of `ps4.yaml`), so `ps4.yaml` and `quest.yaml` never conflict.
+`{device}_servo.yaml` on top of `{device}.yaml`), so `ps4.yaml` and `quest.yaml` never conflict.
 
-`ps4.yaml` follows one layout for all robots: see "PS4 / PS5 / keyboard layout" in the README.
+`ps4.yaml` and `keyboard.yaml` follow one layout for all robots, one pair of files per robot with equal values: see "PS4 / PS5 / keyboard layout" in the README.
 `test/test_shared_layout.py` checks it; add a new robot to its `ROBOTS` list.
 
 Launch is always:

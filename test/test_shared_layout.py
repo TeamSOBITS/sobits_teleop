@@ -1,4 +1,4 @@
-"""Every robot's ps4.yaml follows the shared layout of the README: same button, same action."""
+"""Every robot's ps4.yaml and keyboard.yaml follow the shared layout of the README: same button, same action."""
 import os
 
 import pytest
@@ -77,8 +77,18 @@ def test_servo(robot):
         assert arms[arm].get('rotate_button', R2) == R2
 
 
+@pytest.mark.parametrize('robot', ROBOTS + ['gz_human'])
+def test_keyboard_matches_ps4(robot):
+    for suffix in ('', '_servo'):
+        ps4, keyboard = (os.path.exists(os.path.join(CONFIG, robot, f'{d}{suffix}.yaml')) for d in ('ps4', 'keyboard'))
+        assert ps4 == keyboard
+        if ps4:
+            assert _params(robot, f'keyboard{suffix}') == _params(robot, f'ps4{suffix}')
+
+
 def test_keyboard_sends_ps4_numbers():
     with open(os.path.join(CONFIG, 'keyboard_joy.yaml')) as f:
         keys = yaml.safe_load(f)
-    assert keys['buttons'] == {'1': TRIANGLE, '2': CIRCLE, '3': CROSS, '4': SQUARE, '5': R2, '6': R1, '7': L2,
-                               '8': SHARE, '9': L1, '0': OPTIONS, 'g': L3, 'h': R3}
+    assert keys['buttons'] == {'q': TRIANGLE, 'w': CIRCLE, 'e': CROSS, 'r': SQUARE, 'a': R2, 'f': R1, 'd': L2,
+                               'z': SHARE, 's': L1, 'x': OPTIONS, 'c': L3, 'v': R3}
+    assert not set(keys['buttons']) & set(keys['axes'])

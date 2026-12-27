@@ -383,6 +383,8 @@ private:
   std::map<std::string, JogState> jog_;
   static constexpr double kJogSettleTime = 0.5;      // s
   static constexpr double kJogMovedTolerance = 0.2;  // fraction of max_lead
+  // Jogs stop this fraction of the range before the limit: Gazebo holds a joint that rests on it.
+  static constexpr double kJogLimitMargin = 0.002;
   // Frame all Quest tracking resolves in; must be fixed to the arm's root.
   std::string base_frame_ = "base_footprint";
   double teleop_rate_hz_ = 100.0;

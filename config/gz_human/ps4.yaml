@@ -1,4 +1,4 @@
-# Shared layout of all SOBITS robots, also used by the keyboard: see "PS4 / PS5 / keyboard layout" in the README.
+# Shared layout of all SOBITS robots: see "PS4 / PS5 / keyboard layout" in the README.
 /**:
   ros__parameters:
     controllers_name:

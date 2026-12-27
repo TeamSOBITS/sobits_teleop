@@ -126,7 +126,7 @@ ROBOTIS OpenMANIPULATOR `omx_f`（ロボット記述子を含む[フォーク版
 |---|---|
 | `common.yaml` | トピック名，ループ周期，台車の速度上限 |
 | `{device}.yaml` | 使用するデバイスのボタン・軸マッピング（`ps5`と`keyboard`は専用のファイルがなければ`ps4.yaml`を使う） |
-| `ps4_servo.yaml` | スティックで動かすアーム．`use_moveit:=true use_servo:=true`のとき`ps4.yaml`に重ねて読み込む |
+| `ps4_servo.yaml`，`keyboard_servo.yaml` | スティックで動かすアーム．`use_moveit:=true use_servo:=true`のとき`{device}.yaml`に重ねて読み込む |
 | `{device}_servo.yaml` | `use_moveit:=true use_servo:=true`時に`{device}.yaml`の代わりに使うPS4/キーボード用マッピング |
 | `arm_backend_plan.yaml` | Plan-and-replaceアーム追跡バックエンドのチューニング（Quest使用時のみ） |
 | `arm_backend_servo.yaml` | MoveIt Servoアーム追跡バックエンドのチューニング（Quest / PS4 / キーボード） |
@@ -387,28 +387,30 @@ infoログを1行出して従来どおり`common.yaml`を使うため，それ�
 
 #### PS4 / PS5 / キーボードの共通配置
 
-SOBITSの全ロボットで同じ配置を使う（`config/{robot_name}/ps4.yaml`，`test/test_shared_layout.py`で確認）．ボタンを押しながら
+SOBITSの全ロボットで同じ配置を使う．各ロボットは`config/{robot_name}/`に専用の`ps4.yaml`と`keyboard.yaml`を持ち，
+`test/test_shared_layout.py`が一致を確認する．変更するときは両方のファイルと全ロボットを同時に変更すること．ボタンを押しながら
 スティックを動かし，離すと止まる．該当する部位のないロボットではボタンは無視される．
 
 | 操作 | PS4 / PS5 | キー |
 | --- | --- | --- |
-| 頭部 | △ + 左スティック | 1 |
-| 肩 | ○ + 左スティック | 2 |
-| 肘 | × + 左スティック（`sobit_pro`の下側の肘は右スティック） | 3 |
-| 手首 | □ + 左スティック | 4 |
-| 胴体（`sobit_home`の昇降，`sobit_mini`の回転） | R2 + 左スティック | 5 |
-| 台車 | R1 + 左スティックで移動，右スティックで旋回 | 6 |
-| ハンドの直線移動（Servo） | L2 + 左スティック，右スティックで上下 | 7 |
-| ハンドの回転（Servo．`sobit_home`，`sobit_light`） | L2 + R2 + 左スティックで傾き・ロール，右スティックで旋回 | 7 + 5 |
-| グリッパの微調整 | L1 + スティック上（開く）/ 下（閉じる） | 9 |
-| グリッパの開閉 | L3．右グリッパはR3 | g，h |
-| 登録ポーズ | SHARE + △ 初期，○ 検出，□ 運搬，× ロボット固有 | 8 + 1〜4 |
-| アームの切替（Servo，`sobit_home`） | OPTIONS | 0 |
+| 頭部 | △ + 左スティック | q |
+| 肩 | ○ + 左スティック | w |
+| 肘 | × + 左スティック（`sobit_pro`の下側の肘は右スティック） | e |
+| 手首 | □ + 左スティック | r |
+| 胴体（`sobit_home`の昇降，`sobit_mini`の回転） | R2 + 左スティック | a |
+| 台車 | R1 + 左スティックで移動，右スティックで旋回 | f |
+| ハンドの直線移動（Servo） | L2 + 左スティック，右スティックで上下 | d |
+| ハンドの回転（Servo．`sobit_home`，`sobit_light`） | L2 + R2 + 左スティックで傾き・ロール，右スティックで旋回 | d + a |
+| グリッパの微調整 | L1 + スティック上（開く）/ 下（閉じる） | s |
+| グリッパの開閉 | L3．右グリッパはR3 | c，v |
+| 登録ポーズ | SHARE + △ 初期，○ 検出，□ 運搬，× ロボット固有 | z + q，w，r，e |
+| アームの切替（Servo，`sobit_home`） | OPTIONS | x |
 
 - 双腕のロボットでは，左スティックが左のアームとグリッパ，右スティックが右のアームとグリッパを動かす．
-- スティック上で肩は前，肘と手首は上に動く．スティック左で左に動く，または左にロールする．
-- キーボードではw / a / s / dが左スティック，矢印キーが右スティックになる．`config/keyboard_joy.yaml`がキーにPS4のボタン番号を
-  割り当てるため，キーボード専用の設定ファイルは不要である．
+- 肩，肘，手首のいずれも，スティック上でハンドが上がり，下で下がる．スティック左で左に動く，または左にロールする．
+- キーボードでは左手で部位のキーを押し，右手で方向を入力する．i / k / j / lが左スティックの上 / 下 / 左 / 右，
+  p / ; / u / oが右スティックになる（矢印キーも同じ）．`config/keyboard_joy.yaml`がキーにPS4のボタン番号を
+  割り当てるため，`keyboard.yaml`の値は`ps4.yaml`と同じになる．
 - L2でハンドを動かしている間，関節，グリッパの微調整，台車は止まる．L2を離したときに押したままのボタンは，押し直すと再び有効になる．
 
 #### PS4 / PS5
@@ -455,6 +457,9 @@ ros2 launch sobits_teleop sobits_teleop.launch.py \
   robot_name:=sobit_home \
   device:=keyboard
 ```
+
+先に「KeyboardJoy Control Window」をクリックすること．キー入力はこのウィンドウが選択されている間だけ有効で，選択が外れると
+ロボットは止まる．
 
 #### シミュレーションのフローティングエンドエフェクタ（`en02_op_floating`，`yubi_floating`）
 
@@ -761,8 +766,8 @@ controller_cartesian:
 
 #### Cartesianグループ（PS4 / キーボード + Servo）
 
-`use_moveit:=true use_servo:=true device:=ps4|ps5|keyboard`では`ps4.yaml`に重ねて
-`ps4_servo.yaml`を読み込みます．`axes`を持ち`controller_frame_name`を持たない
+`use_moveit:=true use_servo:=true device:=ps4|ps5|keyboard`では`{device}.yaml`に重ねて
+`{device}_servo.yaml`を読み込みます．`axes`を持ち`controller_frame_name`を持たない
 グループは，同じtarget TFをスティックで動かします．enableを押すとtargetが
 エンドエフェクタに合わせられ，スティックで`robot_topic_name.base_frame`（既定`base_footprint`）上の速度として移動します．
 あとはQuestと同じく`servo_target_bridge`がposeとしてServoへ送ります．

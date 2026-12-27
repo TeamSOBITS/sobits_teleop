@@ -212,8 +212,8 @@ group is reported and skipped.
 **Stick-driven variant (PS4/keyboard + Servo).** A group with `axes` and no
 `controller_frame_name` integrates the target from the sticks instead of a
 tracked controller, through the same target-TF / `moveit_track_enabled` path.
-It lives in `ps4_servo.yaml`, which the launcher loads over
-`ps4.yaml` when `use_moveit:=true use_servo:=true`:
+It lives in `{device}_servo.yaml`, which the launcher loads over
+`{device}.yaml` when `use_moveit:=true use_servo:=true`:
 
 ```yaml
 controller_cartesian:

@@ -1,4 +1,4 @@
-# Shared layout of all SOBITS robots, also used by the keyboard: see "PS4 / PS5 / keyboard layout" in the README.
+# Shared layout of all SOBITS robots: see "PS4 / PS5 / keyboard layout" in the README.
 # joint4 has more max_lead to push against gravity going up.
 # Gripper: the fingers meet at -0.10, -0.12 presses them together.
 /**:
@@ -26,7 +26,7 @@
         joint2:
           button: 1  # o
           axis: 1  # left stick up/down
-          axis_sign: 1
+          axis_sign: -1
           speed: 0.4
           max_lead: 0.15
         joint3:

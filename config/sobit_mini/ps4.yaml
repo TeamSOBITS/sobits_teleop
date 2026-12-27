@@ -1,4 +1,4 @@
-# Shared layout of all SOBITS robots, also used by the keyboard: see "PS4 / PS5 / keyboard layout" in the README.
+# Shared layout of all SOBITS robots: see "PS4 / PS5 / keyboard layout" in the README.
 # Two arms: the left stick drives the left arm, the right stick the right arm.
 # Gripper end points: the URDF limits. Not tried on the robot.
 /**:

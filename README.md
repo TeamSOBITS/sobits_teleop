@@ -129,7 +129,7 @@ is the only robot-specific part of the package:
 |---|---|
 | `common.yaml` | Topic names, loop rate and base speed limits |
 | `{device}.yaml` | Button/axis mappings for the selected input device (`ps5` and `keyboard` use `ps4.yaml` when the robot has no file of their own) |
-| `ps4_servo.yaml` | The stick arm, loaded over `ps4.yaml` with `use_moveit:=true use_servo:=true` |
+| `ps4_servo.yaml`, `keyboard_servo.yaml` | The stick arm, loaded over `{device}.yaml` with `use_moveit:=true use_servo:=true` |
 | `arm_backend_plan.yaml` | Plan-and-replace arm-tracking backend tuning (Quest only) |
 | `arm_backend_servo.yaml` | MoveIt Servo arm-tracking backend tuning (Quest / PS4 / keyboard) |
 | `arm_scale_calibrator.yaml` | Arm reach calibration parameters (Quest only) |
@@ -394,28 +394,31 @@ The floating rigs add `floating_input`, `hand_roll`, `record`, `record_directory
 
 #### PS4 / PS5 / keyboard layout
 
-All SOBITS robots use the same layout (`config/{robot_name}/ps4.yaml`, checked by `test/test_shared_layout.py`). Hold the
+All SOBITS robots use the same layout. Each has its own `ps4.yaml` and `keyboard.yaml` in `config/{robot_name}/`, and
+`test/test_shared_layout.py` checks that they agree: change both files, and every robot, together. Hold the
 button, then move the stick; releasing it stops. A robot without the part ignores the button.
 
 | Action | PS4 / PS5 | Key |
 | --- | --- | --- |
-| Head | △ + left stick | 1 |
-| Shoulder | ○ + left stick | 2 |
-| Elbow | × + left stick (`sobit_pro`: lower elbow on the right stick) | 3 |
-| Wrist | □ + left stick | 4 |
-| Body (`sobit_home` lift, `sobit_mini` roll) | R2 + left stick | 5 |
-| Base | R1 + left stick to drive, right stick to turn | 6 |
-| Hand in a straight line (Servo) | L2 + left stick, right stick for up / down | 7 |
-| Turn the hand (Servo; `sobit_home`, `sobit_light`) | L2 + R2 + left stick to tip and roll, right stick to turn | 7 + 5 |
-| Gripper, step by step | L1 + stick up (open) / down (close) | 9 |
-| Gripper open <-> close | L3; R3 for a right gripper | g, h |
-| Stored poses | SHARE + △ initial, ○ detecting, □ carrying, × robot-specific | 8 + 1 to 4 |
-| Next arm (Servo, `sobit_home`) | OPTIONS | 0 |
+| Head | △ + left stick | q |
+| Shoulder | ○ + left stick | w |
+| Elbow | × + left stick (`sobit_pro`: lower elbow on the right stick) | e |
+| Wrist | □ + left stick | r |
+| Body (`sobit_home` lift, `sobit_mini` roll) | R2 + left stick | a |
+| Base | R1 + left stick to drive, right stick to turn | f |
+| Hand in a straight line (Servo) | L2 + left stick, right stick for up / down | d |
+| Turn the hand (Servo; `sobit_home`, `sobit_light`) | L2 + R2 + left stick to tip and roll, right stick to turn | d + a |
+| Gripper, step by step | L1 + stick up (open) / down (close) | s |
+| Gripper open <-> close | L3; R3 for a right gripper | c, v |
+| Stored poses | SHARE + △ initial, ○ detecting, □ carrying, × robot-specific | z + q, w, r, e |
+| Next arm (Servo, `sobit_home`) | OPTIONS | x |
 
 - Robots with two arms: the left stick drives the left arm and gripper, the right stick the right ones.
-- Stick up moves the shoulder forward and the elbow and wrist up; stick left moves or rolls to the left.
-- On the keyboard, w / a / s / d are the left stick and the arrow keys the right one. `config/keyboard_joy.yaml` gives the
-  keys the PS4 button numbers, so the keyboard needs no config of its own.
+- Stick up lifts the hand and stick down lowers it, with the shoulder, elbow and wrist alike; stick left moves or rolls to
+  the left.
+- On the keyboard, the left hand holds the key of the part and the right hand gives the direction: i / k / j / l are the
+  left stick up / down / left / right, p / ; / u / o the right stick (the arrow keys too). `config/keyboard_joy.yaml` gives
+  the keys the PS4 button numbers, so `keyboard.yaml` has the same values as `ps4.yaml`.
 - While L2 moves the hand, joints, gripper steps and base wait. A button still held when L2 is released works again
   after it is pressed again.
 
@@ -466,6 +469,8 @@ ros2 launch sobits_teleop sobits_teleop.launch.py \
   robot_name:=sobit_home \
   device:=keyboard
 ```
+
+Click the "KeyboardJoy Control Window" first: keys only count while it has the focus, and losing it stops the robot.
 
 #### Floating end effectors in simulation (`en02_op_floating`, `yubi_floating`)
 
@@ -781,7 +786,7 @@ they drive.
 #### Cartesian groups (PS4 / keyboard + Servo)
 
 With `use_moveit:=true use_servo:=true device:=ps4|ps5|keyboard` the node loads
-`ps4_servo.yaml` over `ps4.yaml`. A group with `axes` and no
+`{device}_servo.yaml` over `{device}.yaml`. A group with `axes` and no
 `controller_frame_name` drives the same target TF from the sticks: holding the
 enable latches the target onto the end effector, and the sticks move it as a
 velocity in `robot_topic_name.base_frame` (default `base_footprint`). `servo_target_bridge` then streams it to Servo as

@@ -1234,6 +1234,13 @@ void SOBITSTeleop::process_joints()
     double target = std::clamp((std::isfinite(jog.command) ? jog.command : measured) + step,
         measured - m.max_lead, measured + m.max_lead);
     if (!clamp_to_limits_checked(m.joint_name, target)) {continue;}
+    const Limit & lim = joint_limits_.at(m.joint_name);
+    const auto [lo, hi] = std::minmax({lim.lower, lim.upper});
+    const double margin = kJogLimitMargin * (hi - lo);
+    if (std::isfinite(margin)) {
+      // min / max: a joint already inside the margin is not pulled back.
+      target = std::clamp(target, std::min(lo + margin, measured), std::max(hi - margin, measured));
+    }
     jog.command = target;
 
     add(m, target);
