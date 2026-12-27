@@ -1,0 +1,27 @@
+# Key map of keyboard_joy: the keys send the PS4 button and axis numbers, so the keyboard uses each robot's ps4.yaml.
+# <key>: [<axis>, <value>, <mode>]; mode normal: back to 0 on release
+axes:
+  w: [1, 1.0, 'normal']           # left stick
+  s: [1, -1.0, 'normal']
+  a: [0, 1.0, 'normal']
+  d: [0, -1.0, 'normal']
+  Key.up: [4, 1.0, 'normal']      # right stick
+  Key.down: [4, -1.0, 'normal']
+  Key.left: [3, 1.0, 'normal']
+  Key.right: [3, -1.0, 'normal']
+parameters:
+  axis_increment_rate: 0.01
+  axis_increment_step: 0.1
+buttons:
+  '1': 2   # triangle: head
+  '2': 1   # o: shoulder
+  '3': 0   # x: elbow
+  '4': 3   # square: wrist
+  '5': 7   # R2: body
+  '6': 5   # R1: base
+  '7': 6   # L2: hand in a straight line (Servo)
+  '8': 8   # SHARE: stored poses, with 1 to 4
+  '9': 4   # L1: open / close the gripper step by step
+  '0': 9   # OPTIONS: next arm (Servo)
+  'g': 11  # L3: gripper open <-> close
+  'h': 12  # R3: right gripper open <-> close

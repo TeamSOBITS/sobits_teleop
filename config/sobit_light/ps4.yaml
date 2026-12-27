@@ -1,3 +1,5 @@
+# Shared layout of all SOBITS robots, also used by the keyboard: see "PS4 / PS5 / keyboard layout" in the README.
+# Gripper end points as in quest.yaml (metres).
 /**:
   ros__parameters:
     controllers_name:
@@ -14,20 +16,16 @@
         - head_pitch_joint
         - head_yaw_joint
         head_pitch_joint:
-          button: 2
-          fast_button: 6
-          axis: 1
+          button: 2  # triangle
+          axis: 1  # left stick up/down
           axis_sign: -1
           speed: 0.4
-          fast_speed: 1.5
           max_lead: 0.15
         head_yaw_joint:
-          button: 2
-          fast_button: 6
-          axis: 0
+          button: 2  # triangle
+          axis: 0  # left stick left/right
           axis_sign: 1
           speed: 0.4
-          fast_speed: 1.5
           max_lead: 0.15
       manipulator:
         joints_name:
@@ -38,95 +36,102 @@
         - arm_wrist_pitch_joint
         - arm_wrist_roll_joint
         arm_shoulder_roll_joint:
-          button: 1
-          fast_button: 6
-          axis: 0
+          button: 1  # o
+          axis: 0  # left stick left/right
           axis_sign: -1
           speed: 0.4
-          fast_speed: 1.5
           max_lead: 0.15
         arm_shoulder_pitch_joint:
-          button: 1
-          fast_button: 6
-          axis: 1
-          axis_sign: -1
+          button: 1  # o
+          axis: 1  # left stick up/down
+          axis_sign: 1
           speed: 0.4
-          fast_speed: 1.5
           max_lead: 0.15
         arm_elbow_pitch_joint:
-          button: 0
-          fast_button: 6
-          axis: 1
+          button: 0  # x
+          axis: 1  # left stick up/down
           axis_sign: -1
           speed: 0.4
-          fast_speed: 1.5
           max_lead: 0.15
         arm_forearm_roll_joint:
-          button: 0
-          fast_button: 6
-          axis: 0
+          button: 0  # x
+          axis: 0  # left stick left/right
           axis_sign: -1
           speed: 0.4
-          fast_speed: 1.5
           max_lead: 0.15
         arm_wrist_pitch_joint:
-          button: 3
-          fast_button: 6
-          axis: 1
+          button: 3  # square
+          axis: 1  # left stick up/down
           axis_sign: -1
           speed: 0.4
-          fast_speed: 1.5
           max_lead: 0.15
         arm_wrist_roll_joint:
-          button: 3
-          fast_button: 6
-          axis: 0
+          button: 3  # square
+          axis: 0  # left stick left/right
           axis_sign: -1
           speed: 0.4
-          fast_speed: 1.5
           max_lead: 0.15
-      # Gripper: right stick X jogs hand_joint (prismatic, metres/s;
-      # full travel is 0.047 m). Ungated, as on the previous dualshock
-      # teleop. Stick right = close.
       end_effector:
         joints_name:
         - hand_joint
         hand_joint:
-          fast_button: 6
-          axis: 3
-          axis_sign: -1
+          button: 4  # L1
+          axis: 1  # left stick up/down
+          axis_sign: 1
           speed: 0.02  # m/s
-          fast_speed: 0.04  # m/s
           max_lead: 0.005  # m
     controller_poses:
-      trigger: 8
+      trigger: 8  # SHARE
       poses:
         poses_name:
         - initial_pose
-        - shutdown_pose
         - detecting_pose
         - initial_moving_pose
+        - shutdown_pose
+        - hand_open
+        - hand_close
         initial_pose:
-          button: 2
-        shutdown_pose:
-          button: 1
+          button: 2  # triangle
         detecting_pose:
-          button: 0
+          button: 1  # o
         initial_moving_pose:
-          button: 3
-    # Base is a differential drive (Kachaka): no lateral axis. Left stick
-    # forward/back drives, left stick left/right turns, as on the previous
-    # dualshock teleop. The angular axis was missing (-> the base could never
-    # turn) and y_axis pointed the lateral command at the turn stick.
+          button: 3  # square
+        shutdown_pose:
+          button: 0  # x
+        hand_open:
+          button: -1
+          time_from_start: 3.0
+          groups_name:
+          - end_effector
+          end_effector:
+            joints_name:
+            - hand_joint
+            positions:
+            - 0.029
+        hand_close:
+          button: -1
+          time_from_start: 3.0
+          groups_name:
+          - end_effector
+          end_effector:
+            joints_name:
+            - hand_joint
+            positions:
+            - -0.013
+      cycles:
+        cycles_name:
+        - hand_toggle
+        hand_toggle:
+          button: 11  # L3
+          poses:  # close first: the hand boots open
+          - hand_close
+          - hand_open
     controller_velocity:
-      enable_button: 5
-      fast_enable_button: 7
+      enable_button: 5  # R1
       axis_sign: 1
       linear:
         x_axis: 1
         scale: 0.2
-        fast_scale: 0.6
       angular:
-        axis: 0
+        axis: 3
         scale: 0.2
-        fast_scale: 0.6

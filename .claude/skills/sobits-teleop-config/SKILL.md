@@ -15,11 +15,13 @@ directory under `config/{robot_name}/` containing:
 | `common.yaml` | topics, loop rate, base speed limits | always |
 | `{device}.yaml` | the controllers, one file per input device | one at a time |
 
-`{device}` is `ps4`, `ps5`, `quest` or `keyboard` (`ps5` loads `ps4.yaml` when the
-robot has no `ps5.yaml`: same kernel joy layout). **Exactly one device file
-loads per run**, alongside `common.yaml`. That matters: two device files never
-conflict, so the same button number can mean different things in `ps4.yaml`
-and `keyboard.yaml`.
+`{device}` is `ps4`, `ps5`, `quest` or `keyboard`. `ps5` and `keyboard` load `ps4.yaml` when
+the robot has no file of their own: `config/keyboard_joy.yaml` gives the keys the PS4 button
+numbers. **One device file loads per run**, alongside `common.yaml` (with Servo,
+`ps4_servo.yaml` on top of `ps4.yaml`), so `ps4.yaml` and `quest.yaml` never conflict.
+
+`ps4.yaml` follows one layout for all robots: see "PS4 / PS5 / keyboard layout" in the README.
+`test/test_shared_layout.py` checks it; add a new robot to its `ROBOTS` list.
 
 Launch is always:
 

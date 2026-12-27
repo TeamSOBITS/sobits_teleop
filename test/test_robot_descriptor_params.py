@@ -34,13 +34,13 @@ def test_descriptor_params_sobit_home(desc):
         assert f'robot_topic_name.joint_trajectory_topic.{g.name}' in p
 
 
-@pytest.mark.parametrize('device', ['ps4', 'keyboard', 'quest'])
+@pytest.mark.parametrize('device', ['ps4', 'ps4_servo', 'quest'])
 def test_shipped_device_yaml_valid(desc, device):
     rdp.validate_device(desc, _params(device))
 
 
 def test_unknown_joint_rejected(desc):
-    params = _params('keyboard')
+    params = _params('ps4')
     params['controller_joints']['head']['joints_name'].append('head_bogus_joint')
     with pytest.raises(RuntimeError, match='head_bogus_joint') as e:
         rdp.validate_device(desc, params)
@@ -48,7 +48,7 @@ def test_unknown_joint_rejected(desc):
 
 
 def test_unknown_group_rejected(desc):
-    params = _params('keyboard')
+    params = _params('ps4')
     params['controller_joints']['groups_name'].append('tail')
     with pytest.raises(RuntimeError, match="unknown group 'tail'") as e:
         rdp.validate_device(desc, params)
@@ -99,7 +99,7 @@ def test_root_namespace_robot_gets_absolute_topics(omx):
     assert base_frame == 'link0'
 
 
-@pytest.mark.parametrize('device', ['ps4', 'ps4_servo', 'keyboard'])
+@pytest.mark.parametrize('device', ['ps4', 'ps4_servo'])
 def test_omx_device_yaml_valid(omx, device):
     config = os.path.join(os.path.dirname(CONFIG), 'omx_f')
     params = rdp.read_params(os.path.join(config, f'{device}.yaml'))

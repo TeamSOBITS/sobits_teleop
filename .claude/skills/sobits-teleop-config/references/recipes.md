@@ -68,8 +68,10 @@ group whose joints do not exist produces `No URDF limits for 'x'` at runtime.
 
 Only the device file changes; `common.yaml` is shared.
 
+PS5 and keyboard need no file: they use `ps4.yaml`. For another device:
+
 ```bash
-cp config/my_robot/ps4.yaml config/my_robot/keyboard.yaml
+cp config/my_robot/ps4.yaml config/my_robot/<device>.yaml
 ```
 
 Then rebind every `button`, `axis`, `enable_axis` and `fast_button` to the new

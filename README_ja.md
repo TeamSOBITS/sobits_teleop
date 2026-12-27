@@ -125,7 +125,8 @@ ROBOTIS OpenMANIPULATOR `omx_f`（ロボット記述子を含む[フォーク版
 | ファイル | 役割 |
 |---|---|
 | `common.yaml` | トピック名，ループ周期，台車の速度上限 |
-| `{device}.yaml` | 使用するデバイスのボタン・軸マッピング（`ps5`はロボットに`ps5.yaml`がなければ`ps4.yaml`を使う） |
+| `{device}.yaml` | 使用するデバイスのボタン・軸マッピング（`ps5`と`keyboard`は専用のファイルがなければ`ps4.yaml`を使う） |
+| `ps4_servo.yaml` | スティックで動かすアーム．`use_moveit:=true use_servo:=true`のとき`ps4.yaml`に重ねて読み込む |
 | `{device}_servo.yaml` | `use_moveit:=true use_servo:=true`時に`{device}.yaml`の代わりに使うPS4/キーボード用マッピング |
 | `arm_backend_plan.yaml` | Plan-and-replaceアーム追跡バックエンドのチューニング（Quest使用時のみ） |
 | `arm_backend_servo.yaml` | MoveIt Servoアーム追跡バックエンドのチューニング（Quest / PS4 / キーボード） |
@@ -190,7 +191,7 @@ ROBOTIS OpenMANIPULATOR `omx_f`（ロボット記述子を含む[フォーク版
           - head_pan_joint
         head_tilt_joint:
           button:      2    # 有効化ボタン
-          fast_button: 6    # 押している間、高速モード
+          fast_button: -1   # 任意：押している間、fast_speedで動く．-1で無効
           axis:        1    # ジョイスティック軸
           axis_sign:   1    # 正負を反転する場合は-1
           dominant_over: -1 # この軸より大きい間だけ駆動．-1で無効
@@ -223,7 +224,7 @@ ROBOTIS OpenMANIPULATOR `omx_f`（ロボット記述子を含む[フォーク版
 
     controller_velocity:     # 台車制御
       enable_button: 5      # 有効化．linear/angular 双方を armする
-      fast_enable_button: 7 # enable_axis / fast_enable_axis も使用可
+      fast_enable_button: -1 # 任意：押している間fast_scale．enable_axis / fast_enable_axis も使用可
       axis_sign:   1
       linear:
         x_axis:     1
@@ -361,7 +362,7 @@ infoログを1行出して従来どおり`common.yaml`を使うため，それ�
 | 引数 | デフォルト | 説明 |
 |---|---|---|
 | `robot_name` | `sobit_home` | ロボット名（configディレクトリの選択に使用） |
-| `device` | `ps4` | 入力デバイス：`ps4`、`ps5`、`quest`、`keyboard`（`ps5` = DualSense：`config/{robot_name}/ps5.yaml`があればそれを，なければ`ps4.yaml`を読む．[PS4 / PS5](#ps4--ps5)参照） |
+| `device` | `ps4` | 入力デバイス：`ps4`、`ps5`、`quest`、`keyboard`（`ps5` = DualSense．`ps5`と`keyboard`は`config/{robot_name}/{device}.yaml`があればそれを，なければ`ps4.yaml`を読む．[PS4 / PS5](#ps4--ps5)参照） |
 | `joystick_device` | `/dev/input/js0` | ジョイスティックデバイスパス（PS4/PS5のみ） |
 | `ros_ip` | `127.0.0.1` | QuestのTCPエンドポイント（`ros_tcp_endpoint`）の`ROS_IP`．既定値はUSB接続用（launchが`adb reverse tcp:10000 tcp:10000`を実行），Wi-Fi接続ではPCのIPを指定 |
 | `use_ds4drv` | `false` | `ds4drv`を同時起動する（PS4のみ．ds4drvはDualSense非対応のため`ps5`では無視） |
@@ -383,6 +384,32 @@ infoログを1行出して従来どおり`common.yaml`を使うため，それ�
 ---
 
 ### テレオペノード実行
+
+#### PS4 / PS5 / キーボードの共通配置
+
+SOBITSの全ロボットで同じ配置を使う（`config/{robot_name}/ps4.yaml`，`test/test_shared_layout.py`で確認）．ボタンを押しながら
+スティックを動かし，離すと止まる．該当する部位のないロボットではボタンは無視される．
+
+| 操作 | PS4 / PS5 | キー |
+| --- | --- | --- |
+| 頭部 | △ + 左スティック | 1 |
+| 肩 | ○ + 左スティック | 2 |
+| 肘 | × + 左スティック（`sobit_pro`の下側の肘は右スティック） | 3 |
+| 手首 | □ + 左スティック | 4 |
+| 胴体（`sobit_home`の昇降，`sobit_mini`の回転） | R2 + 左スティック | 5 |
+| 台車 | R1 + 左スティックで移動，右スティックで旋回 | 6 |
+| ハンドの直線移動（Servo） | L2 + 左スティック，右スティックで上下 | 7 |
+| ハンドの回転（Servo．`sobit_home`，`sobit_light`） | L2 + R2 + 左スティックで傾き・ロール，右スティックで旋回 | 7 + 5 |
+| グリッパの微調整 | L1 + スティック上（開く）/ 下（閉じる） | 9 |
+| グリッパの開閉 | L3．右グリッパはR3 | g，h |
+| 登録ポーズ | SHARE + △ 初期，○ 検出，□ 運搬，× ロボット固有 | 8 + 1〜4 |
+| アームの切替（Servo，`sobit_home`） | OPTIONS | 0 |
+
+- 双腕のロボットでは，左スティックが左のアームとグリッパ，右スティックが右のアームとグリッパを動かす．
+- スティック上で肩は前，肘と手首は上に動く．スティック左で左に動く，または左にロールする．
+- キーボードではw / a / s / dが左スティック，矢印キーが右スティックになる．`config/keyboard_joy.yaml`がキーにPS4のボタン番号を
+  割り当てるため，キーボード専用の設定ファイルは不要である．
+- L2でハンドを動かしている間，関節，グリッパの微調整，台車は止まる．L2を離したときに押したままのボタンは，押し直すと再び有効になる．
 
 #### PS4 / PS5
 
@@ -734,24 +761,24 @@ controller_cartesian:
 
 #### Cartesianグループ（PS4 / キーボード + Servo）
 
-`use_moveit:=true use_servo:=true device:=ps4|keyboard`では`{device}.yaml`の代わりに
-`{device}_servo.yaml`を読み込みます．`axes`を持ち`controller_frame_name`を持たない
+`use_moveit:=true use_servo:=true device:=ps4|ps5|keyboard`では`ps4.yaml`に重ねて
+`ps4_servo.yaml`を読み込みます．`axes`を持ち`controller_frame_name`を持たない
 グループは，同じtarget TFをスティックで動かします．enableを押すとtargetが
 エンドエフェクタに合わせられ，スティックで`robot_topic_name.base_frame`（既定`base_footprint`）上の速度として移動します．
 あとはQuestと同じく`servo_target_bridge`がposeとしてServoへ送ります．
-このファイルにはアームとグリッパ（1回押すごとに開閉）のみを設定しています．関節ごとの操作や台車にはServoなしで起動してください．
-`omx_f`と`sobit_pro`の`ps4_servo.yaml`は関節（`sobit_pro`は台車も）の操作も残しており，enableを押している間は止まります．
+他の操作はそのまま使えますが，enableを押している間，関節と台車は止まります．
 
 ```yaml
 controller_cartesian:
-  select_button: 3                # 任意: アーム切替（enable離し時）
+  select_button: 9                # 任意: アーム切替（enable離し時）
   groups_name: [arm_right, arm_left]
   arm_right:
     end_effector_frame_name: hand_right_end_effector_link
     target_frame_name: right_target_link
     enable_button: 6              # 押している間動く
-    mode_button: 2                # 並進 <-> 回転（enable離し時）
+    rotate_button: 7              # 任意: 同時に押している間はハンドを回転
     axes: [1, 0, 4]               # base座標のx, y, z
+    rotate_axes: [0, 1, 3]        # ロール，ピッチ，ヨー: 左で左ロール，上で上向き，左で左旋回
     linear_speed: 0.06            # 最大倒し時 m/s
     angular_speed: 0.25           # 最大倒し時 rad/s
 ```

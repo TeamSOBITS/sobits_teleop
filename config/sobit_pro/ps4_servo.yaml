@@ -1,12 +1,8 @@
-# MoveIt Servo + ps4 (use_moveit:=true use_servo:=true device:=ps4)
+# MoveIt Servo (use_moveit:=true use_servo:=true), loaded over ps4.yaml, which keeps the rest of the layout.
 # Needs a moveit_servo with moveit2 PR #3750 (sobit_pro's install.sh): 2.12.4 always stops arms with fewer than
 # 6 joints ("singularity").
-#
-# Hold L2: the sticks move the hand in a straight line
-#   left stick: forward/back and left/right, right stick: up/down
-# The rest as in ps4.yaml, except that L1 is the fast button of the joints; joints wait until L2 is released.
-# 5 joints: position first, the hand's orientation gives way. No shoulder pan: left/right comes from the forearm
-# (about 0.13 m tested); use the base (R1) for more.
+# 5 joints: position first, the hand's orientation gives way, so there is no rotate_button.
+# No shoulder pan: left/right comes from the forearm (about 0.13 m tested); use the base (R1) for more.
 /**:
   ros__parameters:
     controllers_name:
@@ -19,135 +15,6 @@
       arm:
         end_effector_frame_name: hand_end_effector_link
         target_frame_name: arm_target_link
-        enable_button: 6              # L2
-        axes: [1, 0, 4]               # base-frame x, y, z
-        linear_speed: 0.06            # m/s at full deflection
-    controller_joints:
-      groups_name:
-      - head
-      - arm
-      head:
-        joints_name:
-        - head_tilt_joint
-        - head_pan_joint
-        head_tilt_joint:
-          button: 2
-          fast_button: 4
-          axis: 1
-          axis_sign: 1
-          speed: 0.4
-          fast_speed: 1.5
-          max_lead: 0.15
-        head_pan_joint:
-          button: 2
-          fast_button: 4
-          axis: 0
-          axis_sign: 1
-          speed: 0.4
-          fast_speed: 1.5
-          max_lead: 0.15
-      arm:
-        joints_name:
-        - arm_shoulder_1_tilt_joint
-        - arm_elbow_upper_1_tilt_joint
-        - arm_elbow_lower_tilt_joint
-        - arm_elbow_lower_pan_joint
-        - arm_wrist_tilt_joint
-        arm_shoulder_1_tilt_joint:
-          button: 1
-          fast_button: 4
-          axis: 1
-          axis_sign: -1
-          speed: 0.4
-          fast_speed: 1.5
-          max_lead: 0.15
-        arm_elbow_upper_1_tilt_joint:
-          button: 1
-          fast_button: 4
-          axis: 0
-          axis_sign: 1
-          speed: 0.4
-          fast_speed: 1.5
-          max_lead: 0.15
-        arm_elbow_lower_tilt_joint:
-          button: 0
-          fast_button: 4
-          axis: 0
-          axis_sign: -1
-          speed: 0.4
-          fast_speed: 1.5
-          max_lead: 0.15
-        arm_elbow_lower_pan_joint:
-          button: 0
-          fast_button: 4
-          axis: 1
-          axis_sign: -1
-          speed: 0.4
-          fast_speed: 1.5
-          max_lead: 0.15
-        arm_wrist_tilt_joint:
-          button: 7
-          fast_button: 4
-          axis: 1
-          axis_sign: -1
-          speed: 0.4
-          fast_speed: 1.5
-          max_lead: 0.15
-    controller_poses:
-      trigger: 8
-      time_from_start: 1.0
-      poses:
-        poses_name:
-        - initial_pose
-        - detecting_pose
-        - trash_pose
-        - navigation_pose
-        - hand_open
-        - hand_close
-        initial_pose:
-          button: 2
-        detecting_pose:
-          button: 1
-        trash_pose:
-          button: 0
-        navigation_pose:
-          button: 3
-        hand_open:
-          button: -1
-          groups_name:
-          - hand
-          hand:
-            joints_name:
-            - hand_joint
-            positions:          # descriptor states open / close, 0.02 rad inside the limits
-            - -1.5508
-        hand_close:
-          button: -1
-          groups_name:
-          - hand
-          hand:
-            joints_name:
-            - hand_joint
-            positions:
-            - -0.02
-      cycles:
-        cycles_name:
-        - hand_toggle
-        hand_toggle:
-          button: 11  # L3: open <-> close
-          poses:                # open first: the hand boots closed
-          - hand_open
-          - hand_close
-    controller_velocity:
-      enable_button: 5
-      fast_enable_button: 7
-      axis_sign: 1
-      linear:
-        x_axis: 1
-        y_axis: 0
-        scale: 0.2
-        fast_scale: 0.6
-      angular:
-        axis: 3
-        scale: 0.2
-        fast_scale: 0.6
+        enable_button: 6  # L2, hold to move
+        axes: [1, 0, 4]  # base-frame x, y, z
+        linear_speed: 0.06  # m/s at full deflection

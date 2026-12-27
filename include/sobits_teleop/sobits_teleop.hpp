@@ -196,14 +196,14 @@ struct JoyCartesianMap
   std::string target_frame_name;
   std::string trajectory_topic;  // resolved name
   int enable_button = -1;  // deadman
-  // Rising edge (enable released) toggles translation <-> rotation.
-  int mode_button = -1;
+  // Held together with enable_button: the sticks turn the hand instead of moving it.
+  int rotate_button = -1;
+  std::vector<int64_t> rotate_axes{0, 1, 3};  // roll, pitch, yaw
   std::vector<int64_t> axes{-1, -1, -1};      // base-frame x, y, z
   double linear_speed = 0.05;   // m/s at full deflection
   double angular_speed = 0.5;   // rad/s at full deflection
 
   bool latched = false;
-  bool rotation_mode = false;
   tf2::Transform target;
 };
 
@@ -276,6 +276,9 @@ private:
   std::string group_trajectory_topic(const std::string & group);
   // True if the button index is valid and currently down.
   bool button_down(int idx) const;
+  // button_down, but false until the button is pressed again if it was held while a stick arm was engaged.
+  bool button_enables(int idx) const;
+  void update_stale_buttons();
   // True on the rising edge of a button (down now, up on the previous tick).
   bool button_pressed(int idx) const;
   // True if the axis index is valid and past the hold threshold.
@@ -360,6 +363,7 @@ private:
   std::vector<JoyCartesianMap> joy_cartesian_;
   // Cycles the active joy cartesian group (enable released); -1 = all groups live.
   int joy_cartesian_select_button_ = -1;
+  std::vector<bool> stale_buttons_;  // see button_enables
   size_t joy_cartesian_selected_ = 0;
   // Max lead of a stick-driven target over the measured EE. Bounds windup when
   // the arm cannot follow (reach/joint limit), so releasing never lunges.

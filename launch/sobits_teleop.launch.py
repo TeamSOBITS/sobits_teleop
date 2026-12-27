@@ -76,17 +76,20 @@ def _make_hand_retarget(context, *args, **kwargs):
 
 
 def _pick_device_config(context, *args, **kwargs):
-    """device_config: basename of the device yaml. Sticks with Servo use <device>_servo; ps5 without its own file
-    uses the ps4 one (same joy layout under the kernel's hid-playstation / hid-sony drivers)."""
+    """device_config: basename of the device yaml. Sticks with Servo use <device>_servo (loaded over <device>.yaml).
+
+    ps5 and keyboard without their own file use the ps4 one: the DualSense has the same joy layout under the kernel's
+    hid-playstation / hid-sony drivers, and config/keyboard_joy.yaml gives the keys the PS4 button numbers.
+    """
     robot_name = 'floating' if _floating(context) else LaunchConfiguration('robot_name').perform(context)
     device = LaunchConfiguration('device').perform(context)
     servo = device != 'quest' and all(
         LaunchConfiguration(k).perform(context).lower() == 'true' for k in ('use_moveit', 'use_servo'))
     suffix = '_servo' if servo else ''
     cfg_dir = os.path.join(get_package_share_directory('sobits_teleop'), 'config', robot_name)
-    if device == 'ps5' and not os.path.exists(os.path.join(cfg_dir, f'ps5{suffix}.yaml')):
-        print(f'[sobits_teleop] no config/{robot_name}/ps5{suffix}.yaml; device ps5 uses ps4{suffix}.yaml '
-              '(DualSense and DualShock 4 share the joy layout)')
+    if device in ('ps5', 'keyboard') and not os.path.exists(os.path.join(cfg_dir, f'{device}.yaml')):
+        print(f'[sobits_teleop] no config/{robot_name}/{device}.yaml; device {device} uses ps4{suffix}.yaml '
+              '(same button and axis numbers)')
         device = 'ps4'
     print(f'[sobits_teleop] config/{robot_name}/{device}{suffix}.yaml')
     return [SetLaunchConfiguration('device_config', device + suffix)]
@@ -100,7 +103,8 @@ def _make_teleop_node(context, *args, **kwargs):
     cfg_dir = os.path.join(get_package_share_directory(pkg_name), 'config',
                            'floating' if floating else robot_name)
     common_yaml = os.path.join(cfg_dir, 'common.yaml')
-    device_yaml = os.path.join(cfg_dir, LaunchConfiguration('device_config').perform(context) + '.yaml')
+    device_config = LaunchConfiguration('device_config').perform(context)
+    device_yaml = os.path.join(cfg_dir, device_config.removesuffix('_servo') + '.yaml')
 
     sides = [] if floating else _retarget_sides(context)
     hands = _hands(context)
@@ -110,9 +114,13 @@ def _make_teleop_node(context, *args, **kwargs):
     per_arm = desc is not None and all(f'hand_{s}_type' in desc.urdf.args for s in hand_config.SIDES)
     device_yaml = hand_config.fit_device(device_yaml, get_package_share_directory(pkg_name),
                                          hands if per_arm else None, variant)
-    parameters = [common_yaml, device_yaml]
+    device_yamls = [device_yaml]
+    if device_config.endswith('_servo'):  # adds the stick arm to the device's own mapping
+        device_yamls.append(os.path.join(cfg_dir, device_config + '.yaml'))
+    parameters = [common_yaml, *device_yamls]
     if desc is not None:
-        rdp.validate_device(desc, rdp.read_params(device_yaml))
+        for path in device_yamls:
+            rdp.validate_device(desc, rdp.read_params(path))
         overrides = rdp.descriptor_params(desc)
         for key in rdp.shadowed_keys(rdp.read_params(common_yaml), overrides):
             print(f'[sobits_teleop] WARNING: {key} in common.yaml is overridden by '
@@ -161,8 +169,8 @@ def generate_launch_description():
     declare_device_cmd = DeclareLaunchArgument(
         'device',
         default_value='ps4',
-        description='Input device type: ps4, ps5 (DualSense; uses ps4.yaml unless the robot has ps5.yaml), '
-                    'quest, keyboard'
+        description='Input device type: ps4, ps5 (DualSense), keyboard, quest; ps5 and keyboard use ps4.yaml '
+                    'unless the robot has its own file'
     )
     declare_joystick_device_cmd = DeclareLaunchArgument(
         'joystick_device',
@@ -239,6 +247,8 @@ def generate_launch_description():
             'joystick_device': joystick_device,
             'ros_ip': ros_ip,
             'use_ds4drv': use_ds4drv,
+            'keyboard_config': os.path.join(
+                get_package_share_directory(pkg_name), 'config', 'keyboard_joy.yaml'),
             'use_sim_time': LaunchConfiguration('use_sim_time'),
         }.items(),
     )

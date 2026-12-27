@@ -82,6 +82,7 @@ def generate_launch_description() -> LaunchDescription:
         output='screen',
         namespace=robot_name,
         parameters=[
+            {'config': LaunchConfiguration('keyboard_config')},
             {'use_sim_time': LaunchConfiguration('use_sim_time')},
         ],
         condition=IfCondition(
@@ -118,6 +119,9 @@ def generate_launch_description() -> LaunchDescription:
         DeclareLaunchArgument(
             'use_ds4drv', default_value='false',
             description='Whether to launch ds4drv alongside a PS4 controller (DualShock 4 only; ignored for ps5)'),
+        DeclareLaunchArgument(
+            'keyboard_config', default_value='',
+            description='Key map of keyboard_joy (empty = its own: key n is button n)'),
         DeclareLaunchArgument(
             'use_sim_time', default_value='false',
             description='Use simulation clock'),
