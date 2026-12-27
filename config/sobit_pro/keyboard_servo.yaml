@@ -1,0 +1,20 @@
+# MoveIt Servo (use_moveit:=true use_servo:=true), loaded over keyboard.yaml, which keeps the rest of the layout.
+# Needs a moveit_servo with moveit2 PR #3750 (sobit_pro's install.sh): 2.12.4 always stops arms with fewer than
+# 6 joints ("singularity").
+# 5 joints: position first, the hand's orientation gives way, so there is no rotate_button.
+# No shoulder pan: left/right comes from the forearm (about 0.13 m tested); use the base (key f) for more.
+/**:
+  ros__parameters:
+    controllers_name:
+    - controller_cartesian
+    - controller_joints
+    - controller_poses
+    - controller_velocity
+    controller_cartesian:
+      groups_name: [arm]
+      arm:
+        end_effector_frame_name: hand_end_effector_link
+        target_frame_name: arm_target_link
+        enable_button: 6  # key d, hold to move
+        axes: [1, 0, 4]  # base-frame x, y, z
+        linear_speed: 0.06  # m/s at full deflection

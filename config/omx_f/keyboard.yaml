@@ -1,23 +1,16 @@
+# Shared layout of all SOBITS robots: see "PS4 / PS5 / keyboard layout" in the README.
+# Keys send the PS4 button and axis numbers (config/keyboard_joy.yaml): keep the values the same as in ps4.yaml.
+# joint4 has more max_lead to push against gravity going up.
+# Gripper: the fingers meet at -0.10, -0.12 presses them together.
 /**:
   ros__parameters:
-    # Keyboard control via the keyboard_joy node.
-    # keyboard_joy axis map:  w/s -> axis1,  a/d -> axis0,  Up/Down -> axis4,  Left/Right -> axis3
-    # keyboard_joy button map: number keys '0'..'9' -> button index 0..9
-    #
-    # Usage: hold the joint's number key AND press the movement key.
-    #   joint1: hold [1] + a / d
-    #   joint2: hold [2] + w / s
-    #   joint3: hold [3] + w / s
-    #   joint4: hold [4] + w / s
-    #   joint5: hold [5] + a / d
-    #   hold [9] as well for fast_speed
     controllers_name:
     - controller_joints
-
+    - controller_poses
     controller_joints:
       groups_name:
       - arm
-
+      - gripper
       arm:
         joints_name:
         - joint1
@@ -26,42 +19,94 @@
         - joint4
         - joint5
         joint1:
-          button: 1           # key '1'
-          fast_button: 9      # key '9'
-          axis: 0             # a / d
+          button: 1  # key w
+          axis: 0  # j / l
           axis_sign: 1
           speed: 0.4
-          fast_speed: 1.0
           max_lead: 0.15
         joint2:
-          button: 2           # key '2'
-          fast_button: 9      # key '9'
-          axis: 1             # w / s
-          axis_sign: 1
+          button: 1  # key w
+          axis: 1  # i / k
+          axis_sign: -1
           speed: 0.4
-          fast_speed: 1.0
           max_lead: 0.15
         joint3:
-          button: 3           # key '3'
-          fast_button: 9      # key '9'
-          axis: 1             # w / s
+          button: 0  # key e
+          axis: 1  # i / k
           axis_sign: -1
           speed: 0.4
-          fast_speed: 1.0
           max_lead: 0.15
         joint4:
-          button: 4           # key '4'
-          fast_button: 9      # key '9'
-          axis: 1             # w / s
+          button: 3  # key r
+          axis: 1  # i / k
           axis_sign: -1
           speed: 0.4
-          fast_speed: 1.0
-          max_lead: 0.30      # wrist: extra lead to push against gravity going up
+          max_lead: 0.3
         joint5:
-          button: 5           # key '5'
-          fast_button: 9      # key '9'
-          axis: 0             # a / d
+          button: 3  # key r
+          axis: 0  # j / l
           axis_sign: -1
           speed: 0.4
-          fast_speed: 1.0
           max_lead: 0.15
+      gripper:
+        joints_name:
+        - gripper_joint_1
+        gripper_joint_1:
+          button: 4  # key s
+          axis: 1  # i / k
+          axis_sign: 1
+          speed: 0.5
+          max_lead: 0.15
+    controller_poses:
+      trigger: 8  # key z
+      poses:
+        poses_name:
+        - home
+        - gripper_open
+        - gripper_close
+        home:
+          button: 2  # key q
+          time_from_start: 4.0
+          groups_name:
+          - arm
+          arm:
+            joints_name:
+            - joint1
+            - joint2
+            - joint3
+            - joint4
+            - joint5
+            positions:  # "home" of the ROBOTIS MoveIt config
+            - 0.0
+            - -1.57
+            - 1.57
+            - 1.57
+            - 0.0
+        gripper_open:
+          button: -1
+          time_from_start: 1.0
+          groups_name:
+          - gripper
+          gripper:
+            joints_name:
+            - gripper_joint_1
+            positions:
+            - 1.0
+        gripper_close:
+          button: -1
+          time_from_start: 1.0
+          groups_name:
+          - gripper
+          gripper:
+            joints_name:
+            - gripper_joint_1
+            positions:
+            - -0.12
+      cycles:
+        cycles_name:
+        - gripper_toggle
+        gripper_toggle:
+          button: 11  # key c
+          poses:  # open first: the hand boots closed
+          - gripper_open
+          - gripper_close

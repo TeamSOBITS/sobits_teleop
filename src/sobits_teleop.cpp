@@ -257,6 +257,21 @@ bool SOBITSTeleop::button_down(int idx) const
   return idx >= 0 && idx < static_cast<int>(latest_buttons_.size()) && latest_buttons_[idx] == 1;
 }
 
+bool SOBITSTeleop::button_enables(int idx) const
+{
+  return button_down(idx) &&
+         (idx >= static_cast<int>(stale_buttons_.size()) || !stale_buttons_[idx]);
+}
+
+void SOBITSTeleop::update_stale_buttons()
+{
+  stale_buttons_.resize(latest_buttons_.size(), false);
+  const bool engaged = stick_arm_engaged();
+  for (size_t i = 0; i < latest_buttons_.size(); ++i) {
+    stale_buttons_[i] = latest_buttons_[i] == 1 && (engaged || stale_buttons_[i]);
+  }
+}
+
 bool SOBITSTeleop::button_pressed(int idx) const
 {
   return button_down(idx) &&
@@ -812,13 +827,16 @@ void SOBITSTeleop::load_parameters()
         get_param(p + "end_effector_frame_name", jm.end_effector_frame_name);
         get_param(p + "target_frame_name", jm.target_frame_name);
         get_param(p + "enable_button", jm.enable_button);
-        get_param(p + "mode_button", jm.mode_button);
+        get_param(p + "rotate_button", jm.rotate_button);
+        get_param(p + "rotate_axes", jm.rotate_axes);
         get_param(p + "axes", jm.axes);
         get_param(p + "linear_speed", jm.linear_speed);
         get_param(p + "angular_speed", jm.angular_speed);
-        if (jm.target_frame_name.empty() || jm.axes.size() != 3 || jm.enable_button < 0) {
+        if (jm.target_frame_name.empty() || jm.axes.size() != 3 ||
+          jm.rotate_axes.size() != 3 || jm.enable_button < 0)
+        {
           RCLCPP_ERROR(get_logger(),
-            "Stick cartesian group '%s' needs target_frame_name, 3 axes and enable_button "
+            "Stick cartesian group '%s' needs target_frame_name, 3 axes, 3 rotate_axes and enable_button "
             "(a deadman) — skipping", group.c_str());
           continue;
         }
@@ -1179,7 +1197,7 @@ void SOBITSTeleop::process_joints()
   for (auto &[name, m] : joint_mappings_) {
     // Either enable source arms the joint; with neither set it is always live.
     const bool gated = m.button >= 0 || m.enable_axis >= 0;
-    const bool enabled = !gated || button_down(m.button) || axis_held(m.enable_axis);
+    const bool enabled = !gated || button_enables(m.button) || axis_held(m.enable_axis);
 
     const float axis_val = enabled ? static_cast<float>(axis_value(m.axis)) : 0.0f;
     // Shared stick: ignore a push that leans toward the guarded axis.
@@ -1216,6 +1234,13 @@ void SOBITSTeleop::process_joints()
     double target = std::clamp((std::isfinite(jog.command) ? jog.command : measured) + step,
         measured - m.max_lead, measured + m.max_lead);
     if (!clamp_to_limits_checked(m.joint_name, target)) {continue;}
+    const Limit & lim = joint_limits_.at(m.joint_name);
+    const auto [lo, hi] = std::minmax({lim.lower, lim.upper});
+    const double margin = kJogLimitMargin * (hi - lo);
+    if (std::isfinite(margin)) {
+      // min / max: a joint already inside the margin is not pulled back.
+      target = std::clamp(target, std::min(lo + margin, measured), std::max(hi - margin, measured));
+    }
     jog.command = target;
 
     add(m, target);
@@ -1281,7 +1306,7 @@ void SOBITSTeleop::process_pose_blends()
 
   for (const auto & bl : pose_blends_) {
     const bool gated = bl.enable_axis >= 0 || bl.enable_button >= 0;
-    if (gated && !axis_held(bl.enable_axis) && !button_down(bl.enable_button)) {continue;}
+    if (gated && !axis_held(bl.enable_axis) && !button_enables(bl.enable_button)) {continue;}
 
     double deflection = axis_value(bl.axis) * bl.axis_sign;
     if (button_down(bl.to_button)) {deflection = 1.0;}
@@ -1358,7 +1383,7 @@ void SOBITSTeleop::process_cmd_vel()
     if (cvm_.button >= 0 &&
       cvm_.button < static_cast<int>(latest_buttons_.size()))
     {
-      cmd_vel_enabled = button_down(cvm_.button);
+      cmd_vel_enabled = button_enables(cvm_.button);
       if (cvm_.fast_button >= 0 &&
         cvm_.fast_button < static_cast<int>(latest_buttons_.size()))
       {
@@ -1376,6 +1401,8 @@ void SOBITSTeleop::process_cmd_vel()
         fast_mode = fast_mode || axis_held(cvm_.fast_axis);
       }
     }
+
+    if (stick_arm_engaged()) {cmd_vel_enabled = false;}  // the sticks belong to the arm
 
     if (cmd_vel_enabled) {
       const double linear_scale =
@@ -1519,12 +1546,6 @@ void SOBITSTeleop::process_joy_cartesian()
 
     tf2::Transform T_ee;
     if (!enabled || !lookup_end_effector(m.group, m.end_effector_frame_name, T_ee)) {
-      // Mode switches only with the deadman released, so a press never jerks the arm.
-      if (selected && !enabled && button_pressed(m.mode_button)) {
-        m.rotation_mode = !m.rotation_mode;
-        RCLCPP_INFO(get_logger(), "%s: %s mode", m.group.c_str(),
-          m.rotation_mode ? "rotation" : "translation");
-      }
       if (m.latched) {
         m.latched = false;
         publish_arm_tracking(m.group, false);
@@ -1538,14 +1559,16 @@ void SOBITSTeleop::process_joy_cartesian()
       m.target = T_ee;  // start on the EE so enabling never moves the arm
       m.latched = true;
     } else {
+      const bool rotate = button_down(m.rotate_button);
+      const auto & axes = rotate ? m.rotate_axes : m.axes;
       tf2::Vector3 v(0.0, 0.0, 0.0);
       for (int k = 0; k < 3; ++k) {
-        const double raw = axis_value(static_cast<int>(m.axes[k]));
+        const double raw = axis_value(static_cast<int>(axes[k]));
         if (std::abs(raw) >= kJoyCartesianDeadzone) {v[k] = std::clamp(raw, -1.0, 1.0);}
       }
       // Lead bounds apply only while driven, so an idle target holds still.
       if (v.length2() > 0.0) {
-        if (!m.rotation_mode) {
+        if (!rotate) {
           tf2::Vector3 pos = m.target.getOrigin() + v * (m.linear_speed * dt);
           const tf2::Vector3 lead = pos - T_ee.getOrigin();
           if (lead.length() > kJoyCartesianMaxLeadLin) {
@@ -1553,7 +1576,9 @@ void SOBITSTeleop::process_joy_cartesian()
           }
           m.target.setOrigin(pos);
         } else {
-          // Angular velocity about base-frame axes.
+          // Angular velocity about base-frame axes: stick left rolls left, up tips up, left turns left.
+          v.setX(-v.x());
+          v.setY(-v.y());
           const double angle = v.length() * m.angular_speed * dt;
           tf2::Quaternion q_step(v.normalized(), angle);
           tf2::Quaternion q = (q_step * m.target.getRotation()).normalized();
@@ -1571,8 +1596,7 @@ void SOBITSTeleop::process_joy_cartesian()
 
     if (just_latched) {
       publish_arm_tracking(m.group, true);
-      RCLCPP_INFO(get_logger(), "%s cartesian engaged (%s mode)", m.group.c_str(),
-        m.rotation_mode ? "rotation" : "translation");
+      RCLCPP_INFO(get_logger(), "%s cartesian engaged", m.group.c_str());
     }
   }
 }
@@ -1589,6 +1613,7 @@ void SOBITSTeleop::teleop()
   if (requires_joint_states_ && !joint_state_initialized_) {return;}
 
   process_joy_cartesian();  // first: an engaged arm locks the rest
+  update_stale_buttons();
   process_joints();
   process_poses();
   process_pose_blends();

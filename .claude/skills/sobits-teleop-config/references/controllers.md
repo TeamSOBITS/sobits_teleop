@@ -212,19 +212,20 @@ group is reported and skipped.
 **Stick-driven variant (PS4/keyboard + Servo).** A group with `axes` and no
 `controller_frame_name` integrates the target from the sticks instead of a
 tracked controller, through the same target-TF / `moveit_track_enabled` path.
-It lives in `{device}_servo.yaml`, which the launcher loads instead of
+It lives in `{device}_servo.yaml`, which the launcher loads over
 `{device}.yaml` when `use_moveit:=true use_servo:=true`:
 
 ```yaml
 controller_cartesian:
-  select_button: 3            # optional: cycle arms (enable released); omit = all live
+  select_button: 9            # optional: cycle arms (enable released); omit = all live
   groups_name: [arm_right, arm_left]
   arm_right:
     end_effector_frame_name: hand_right_end_effector_link
     target_frame_name: right_target_link
     enable_button: 6          # required (deadman)
-    mode_button: 2            # translation <-> rotation (enable released)
+    rotate_button: 7          # optional: hold as well to turn the hand instead
     axes: [1, 0, 4]           # base-frame x, y, z
+    rotate_axes: [0, 1, 3]    # roll, pitch, yaw
     linear_speed: 0.06        # m/s
     angular_speed: 0.25       # rad/s
 ```

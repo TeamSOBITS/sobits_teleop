@@ -195,6 +195,7 @@ if(BUILD_TESTING)
 
   find_package(ament_cmake_pytest REQUIRED)
   ament_add_pytest_test(test_robot_descriptor_params test/test_robot_descriptor_params.py)
+  ament_add_pytest_test(test_shared_layout test/test_shared_layout.py)
   ament_add_pytest_test(test_hand_retarget test/test_hand_retarget.py)
   ament_add_pytest_test(test_hand_retarget_dex test/test_hand_retarget_dex.py TIMEOUT 300)
 

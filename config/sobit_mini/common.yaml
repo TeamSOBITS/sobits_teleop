@@ -7,6 +7,8 @@
         body: body_position_controller/joint_trajectory
         arm_left: arm_left_position_controller/joint_trajectory
         arm_right: arm_right_position_controller/joint_trajectory
+        hand_left: hand_left_position_controller/joint_trajectory
+        hand_right: hand_right_position_controller/joint_trajectory
       cmd_vel_topic: diff_controller/cmd_vel_unstamped
     base_max_speed:
       linear: 1.0
