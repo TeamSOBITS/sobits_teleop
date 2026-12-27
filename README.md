@@ -373,6 +373,7 @@ All options are passed as CLI arguments — no need to edit the launch file.
 | `joystick_device` | `/dev/input/js0` | Joystick device path (PS4/PS5 only) |
 | `ros_ip` | `127.0.0.1` | `ROS_IP` of the Quest TCP endpoint (`ros_tcp_endpoint`); the default suits USB (the launch runs `adb reverse tcp:10000 tcp:10000`), pass the PC's IP for Wi-Fi |
 | `use_ds4drv` | `false` | Launch `ds4drv` alongside (PS4 only; ds4drv does not support the DualSense, so `ps5` ignores it) |
+| `keyboard_config` | `config/keyboard_joy.yaml` | Key map of the keyboard, e.g. the one of [sobits_vla_tools](https://github.com/TeamSOBITS/sobits_vla_tools), which adds the recording keys |
 | `use_moveit` | `false` | Launch an arm-tracking backend (plan: Quest only; Servo: Quest / PS4 / PS5 / keyboard) |
 | `use_servo` | `false` | Pick the MoveIt Servo backend instead of plan-and-replace (requires `use_moveit:=true`) |
 | `use_sim_time` | `false` | Use simulation clock (any simulator) |

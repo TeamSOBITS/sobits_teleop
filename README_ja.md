@@ -127,7 +127,6 @@ ROBOTIS OpenMANIPULATOR `omx_f`（ロボット記述子を含む[フォーク版
 | `common.yaml` | トピック名，ループ周期，台車の速度上限 |
 | `{device}.yaml` | 使用するデバイスのボタン・軸マッピング（`ps5`と`keyboard`は専用のファイルがなければ`ps4.yaml`を使う） |
 | `ps4_servo.yaml`，`keyboard_servo.yaml` | スティックで動かすアーム．`use_moveit:=true use_servo:=true`のとき`{device}.yaml`に重ねて読み込む |
-| `{device}_servo.yaml` | `use_moveit:=true use_servo:=true`時に`{device}.yaml`の代わりに使うPS4/キーボード用マッピング |
 | `arm_backend_plan.yaml` | Plan-and-replaceアーム追跡バックエンドのチューニング（Quest使用時のみ） |
 | `arm_backend_servo.yaml` | MoveIt Servoアーム追跡バックエンドのチューニング（Quest / PS4 / キーボード） |
 | `arm_scale_calibrator.yaml` | アームリーチキャリブレーションパラメータ（Quest使用時のみ） |
@@ -366,6 +365,7 @@ infoログを1行出して従来どおり`common.yaml`を使うため，それ�
 | `joystick_device` | `/dev/input/js0` | ジョイスティックデバイスパス（PS4/PS5のみ） |
 | `ros_ip` | `127.0.0.1` | QuestのTCPエンドポイント（`ros_tcp_endpoint`）の`ROS_IP`．既定値はUSB接続用（launchが`adb reverse tcp:10000 tcp:10000`を実行），Wi-Fi接続ではPCのIPを指定 |
 | `use_ds4drv` | `false` | `ds4drv`を同時起動する（PS4のみ．ds4drvはDualSense非対応のため`ps5`では無視） |
+| `keyboard_config` | `config/keyboard_joy.yaml` | キーボードのキー配置．記録用のキーを加えた[sobits_vla_tools](https://github.com/TeamSOBITS/sobits_vla_tools)の配置などを指定できる |
 | `use_moveit` | `false` | アーム追跡バックエンドを起動する（plan: Questのみ，Servo: Quest / PS4 / PS5 / キーボード） |
 | `use_servo` | `false` | Plan-and-replaceの代わりにMoveIt Servoバックエンドを使用する（`use_moveit:=true`が必要） |
 | `use_sim_time` | `false` | シミュレーション時刻を使用する（シミュレータ共通） |
