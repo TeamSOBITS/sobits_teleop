@@ -161,7 +161,6 @@ install(DIRECTORY
 )
 
 install(PROGRAMS
-  scripts/tracking_test.py
   scripts/hand_retarget.py
   scripts/head_follow.py
   scripts/quest_record_bridge.py

@@ -3,7 +3,7 @@ import os
 import sys
 
 
-from ament_index_python.packages import get_package_share_directory
+from ament_index_python.packages import get_package_share_directory, PackageNotFoundError
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction, SetLaunchConfiguration
 from launch.conditions import IfCondition
@@ -76,16 +76,20 @@ def _make_hand_retarget(context, *args, **kwargs):
 
 
 def _pick_device_config(context, *args, **kwargs):
-    """device_config: basename of the device yaml. Sticks with Servo use <device>_servo (loaded over <device>.yaml).
+    """device_config: basename of the device yaml. Sticks with Servo or the whole-body controller use
+    <device>_servo (loaded over <device>.yaml).
 
     ps5 and keyboard without their own file use the ps4 one: the DualSense has the same joy layout under the kernel's
     hid-playstation / hid-sony drivers, and config/keyboard_joy.yaml gives the keys the PS4 button numbers.
     """
     robot_name = 'floating' if _floating(context) else LaunchConfiguration('robot_name').perform(context)
     device = LaunchConfiguration('device').perform(context)
-    servo = device != 'quest' and all(
-        LaunchConfiguration(k).perform(context).lower() == 'true' for k in ('use_moveit', 'use_servo'))
-    suffix = '_servo' if servo else ''
+    def on(name):
+        return LaunchConfiguration(name).perform(context).lower() == 'true'
+
+    # The whole-body controller follows the same stick-driven target frame as Servo
+    stick_arm = device != 'quest' and (on('use_wbc') or (on('use_moveit') and on('use_servo')))
+    suffix = '_servo' if stick_arm else ''
     cfg_dir = os.path.join(get_package_share_directory('sobits_teleop'), 'config', robot_name)
     if device in ('ps5', 'keyboard') and not os.path.exists(os.path.join(cfg_dir, f'{device}.yaml')):
         print(f'[sobits_teleop] no config/{robot_name}/{device}.yaml; device {device} uses ps4{suffix}.yaml '
@@ -138,6 +142,30 @@ def _make_teleop_node(context, *args, **kwargs):
         output='screen',
         namespace=robot_name,
         parameters=parameters,
+    )]
+
+
+def _make_wbc(context, *args, **kwargs):
+    """use_wbc: the whole-body controller follows the target frames instead of a MoveIt backend."""
+    if LaunchConfiguration('use_wbc').perform(context).lower() != 'true' or _floating(context):
+        return []
+    robot_name = LaunchConfiguration('robot_name').perform(context)
+    try:
+        wbc_launch = os.path.join(get_package_share_directory('sobits_wbc'), 'launch', 'wbc.launch.py')
+    except PackageNotFoundError:
+        raise RuntimeError('use_wbc:=true needs the package sobits_wbc (github.com/TeamSOBITS/sobits_wbc)')
+    desc = rdp.try_load(robot_name)
+    # Only robots with a hand per arm have these xacro arguments
+    hands = [f'hand_{s}_type:={h}' for s, h in _hands(context).items()
+             if desc is not None and f'hand_{s}_type' in desc.urdf.args]
+    return [IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(wbc_launch),
+        launch_arguments={
+            'robot': robot_name,
+            'use_sim_time': LaunchConfiguration('use_sim_time').perform(context),
+            'mode': LaunchConfiguration('wbc_mode').perform(context),
+            'xacro_args': ' '.join(hands),
+        }.items(),
     )]
 
 
@@ -203,6 +231,16 @@ def generate_launch_description():
         description='Use MoveIt Servo pose tracking instead of the plan-and-replace '
                     'moveit_arm_controller backend (use_moveit must also be true)'
     )
+    declare_use_wbc_cmd = DeclareLaunchArgument(
+        'use_wbc',
+        default_value='false',
+        description='Track with the whole-body controller (sobits_wbc) instead of a MoveIt backend '
+                    '(any device; use_moveit and use_servo are then ignored)'
+    )
+    declare_wbc_mode_cmd = DeclareLaunchArgument(
+        'wbc_mode', default_value='arm_only', choices=['arm_only', 'arm_lift'],
+        description='use_wbc: arm_only keeps the lift where it is, arm_lift lets it help'
+    )
 
     declare_hand_retarget_cmd = DeclareLaunchArgument(
         'hand_retarget',
@@ -251,7 +289,8 @@ def generate_launch_description():
         }.items(),
     )
 
-    # Arm-tracking backends (use_moveit; use_servo picks exactly one).
+    # Arm-tracking backends, exactly one runs: use_wbc, else use_moveit with or without use_servo
+    # (plan: quest only).
     launch_include_dir = os.path.join(
         get_package_share_directory(pkg_name), 'launch', 'include')
     backend_args = {
@@ -260,14 +299,16 @@ def generate_launch_description():
         'use_sim_time': LaunchConfiguration('use_sim_time'),
     }.items()
 
+    use_moveit_backend = AndSubstitution(
+        LaunchConfiguration('use_moveit'), NotSubstitution(LaunchConfiguration('use_wbc')))
+
     arm_backend_plan_launch = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             os.path.join(launch_include_dir, 'arm_backend_plan.launch.py')),
         launch_arguments=backend_args,
         condition=IfCondition(AndSubstitution(AndSubstitution(
-            EqualsSubstitution(LaunchConfiguration('device'), 'quest'),
-            LaunchConfiguration('use_moveit')
-        ), NotSubstitution(LaunchConfiguration('use_servo'))))
+            EqualsSubstitution(device, 'quest'), use_moveit_backend),
+            NotSubstitution(LaunchConfiguration('use_servo'))))
     )
 
     arm_backend_servo_launch = IncludeLaunchDescription(
@@ -276,8 +317,7 @@ def generate_launch_description():
         launch_arguments=backend_args,
         condition=IfCondition(AndSubstitution(AndSubstitution(
             PythonExpression(["'", device, "' in ('quest', 'ps4', 'ps5', 'keyboard')"]),
-            LaunchConfiguration('use_moveit')
-        ), LaunchConfiguration('use_servo')))
+            use_moveit_backend), LaunchConfiguration('use_servo')))
     )
 
     return LaunchDescription([
@@ -289,6 +329,8 @@ def generate_launch_description():
         declare_use_sim_time_cmd,
         declare_use_moveit_cmd,
         declare_use_servo_cmd,
+        declare_use_wbc_cmd,
+        declare_wbc_mode_cmd,
         declare_hand_retarget_cmd,
         *declare_hand_type_cmds,
         declare_hand_retarget_mode_cmd,
@@ -305,5 +347,6 @@ def generate_launch_description():
         OpaqueFunction(function=_make_record_bridge),
         arm_backend_plan_launch,
         arm_backend_servo_launch,
+        OpaqueFunction(function=_make_wbc),
         controller_input_launch
     ])

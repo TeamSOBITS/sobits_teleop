@@ -29,13 +29,18 @@ def import_dex():
     """Import pinocchio + dex_retargeting from the user site (cmeel wheels, numpy 2).
 
     ROS Jazzy's eigenpy (numpy 1 build) comes first on PYTHONPATH / LD_LIBRARY_PATH, so preload
-    the cmeel libeigenpy and keep /opt/ros out of sys.path while importing.
+    the cmeel libraries and keep /opt/ros out of sys.path while importing. libpinocchio and
+    libcoal matter once ros-jazzy-pinocchio is installed (sobits_wbc needs it): mixing the two
+    builds works at first and then corrupts the heap at exit.
     """
     if 'pinocchio' not in sys.modules:
         prefix = os.path.join(site.getusersitepackages(), 'cmeel.prefix')
-        lib = os.path.join(prefix, 'lib', 'libeigenpy.so')
-        if os.path.exists(lib):
-            ctypes.CDLL(lib, mode=ctypes.RTLD_GLOBAL)
+        # each library after the ones it needs
+        for name in ('eigenpy', 'coal', 'pinocchio_default', 'pinocchio_collision',
+                     'pinocchio_parsers'):
+            lib = os.path.join(prefix, 'lib', f'lib{name}.so')
+            if os.path.exists(lib):
+                ctypes.CDLL(lib, mode=ctypes.RTLD_GLOBAL)
         saved = list(sys.path)
         py = os.path.join(
             prefix,
