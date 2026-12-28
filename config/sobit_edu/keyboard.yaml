@@ -77,7 +77,7 @@
         - hand_joint
         hand_joint:
           button: 4  # key s
-          axis: 1  # i / k
+          axis: 0  # j / l
           axis_sign: 1
           speed: 0.02  # m/s
           max_lead: 0.005  # m

@@ -105,7 +105,7 @@
         - l_hand_joint
         l_hand_joint:
           button: 4  # L1
-          axis: 1  # left stick up/down
+          axis: 0  # left stick left/right
           axis_sign: -1
           speed: 0.5
           max_lead: 0.15
@@ -114,7 +114,7 @@
         - r_hand_joint
         r_hand_joint:
           button: 4  # L1
-          axis: 4  # right stick up/down
+          axis: 3  # right stick left/right
           axis_sign: 1
           speed: 0.5
           max_lead: 0.15
