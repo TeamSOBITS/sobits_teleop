@@ -22,7 +22,11 @@ Per-robot, always loaded, shared by every device.
     robot_topic_name:
       base_frame: base_footprint    # frame all tracking resolves in
       joint_states_topic: joint_states
+      # robot_description_node: /robot_state_publisher   # only if it runs outside /<robot_name>
       cmd_vel_topic: cmd_vel
+      # optional, for stacks outside <robot_name> (e.g. omx_f):
+      # robot_description_node: /robot_state_publisher   # default: robot_state_publisher (relative)
+      # move_group_node: /move_group                     # default: /<robot_name>/move_group
       joint_trajectory_topic:       # one entry per joint group
         head:  head_position_controller/joint_trajectory
         body:  body_position_controller/joint_trajectory
@@ -57,8 +61,9 @@ controller_joints:
       axis: 0             # the axis that drives the joint
       axis_sign: 1        # -1 to invert
       dominant_over: -1   # only drive while |axis| exceeds this axis
-      speed: 0.1          # rad per 50 ms tick at full deflection
-      fast_speed: 0.5
+      speed: 0.4          # rad/s (m/s if prismatic) at full deflection
+      fast_speed: 1.5
+      max_lead: 0.15      # required: how far the command may run ahead of the joint (rad or m)
 ```
 
 With both `button` and `enable_axis` unset the joint is **always live**.
@@ -128,7 +133,7 @@ controller_poses:
       axis_sign: -1
       to_button: -1           # button alternative for devices with no axis
       from_button: -1
-      speed: 0.6
+      speed: 12.0
 
   cycles:                     # step through poses, one per press
     cycles_name: [grip_toggle]
@@ -204,7 +209,31 @@ controller_cartesian:
 A group here is recognised by having `end_effector_frame_name`; without it the
 group is reported and skipped.
 
-Both arm-backend launchers read `controller_cartesian.groups_name` to decide
+**Stick-driven variant (PS4/keyboard + Servo).** A group with `axes` and no
+`controller_frame_name` integrates the target from the sticks instead of a
+tracked controller, through the same target-TF / `moveit_track_enabled` path.
+It lives in `{device}_servo.yaml`, which the launcher loads over
+`{device}.yaml` when `use_moveit:=true use_servo:=true`:
+
+```yaml
+controller_cartesian:
+  select_button: 9            # optional: cycle arms (enable released); omit = all live
+  groups_name: [arm_right, arm_left]
+  arm_right:
+    end_effector_frame_name: hand_right_end_effector_link
+    target_frame_name: right_target_link
+    enable_button: 6          # required (deadman)
+    rotate_button: 7          # optional: hold as well to turn the hand instead
+    axes: [1, 0, 4]           # base-frame x, y, z
+    rotate_axes: [0, 1, 3]    # roll, pitch, yaw
+    linear_speed: 0.06        # m/s
+    angular_speed: 0.25       # rad/s
+```
+
+The servo launcher reads arm identity from exactly the device yaml the node
+loads (`sobits_teleop.launch.py` passes it as `device_config`) and counts a
+group as an arm only with `end_effector_frame_name` plus `controller_frame_name`
+or `axes` — the node's own rule. The plan launcher always reads `quest.yaml`. Both read `controller_cartesian.groups_name` to decide
 which arms to drive, so the list is count-agnostic — a one-arm robot just
 lists one group and needs no launcher change.
 

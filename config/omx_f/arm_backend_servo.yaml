@@ -1,0 +1,89 @@
+## omx_f Servo arm-tracking backend — tuning only; arm identity comes from ps4_servo.yaml.
+## Param names per moveit_servo 2.12.4 schema; "moveit_servo" prefix required.
+##
+## omx_f runs in the root namespace while these nodes run under /omx_f, so every
+## topic that points at the robot is absolute.
+
+/**:
+  ros__parameters:
+    moveit_servo:
+      publish_period: 0.02                 # 50 Hz command output
+      max_expected_latency: 0.1
+      command_in_type: "speed_units"
+      scale:
+        linear: 0.2                        # max EE m/s (arm reach is ~0.40 m)
+        rotational: 1.0                    # max EE rad/s
+        joint: 0.5
+      incoming_command_timeout: 0.5
+
+      pose_tracking:
+        linear_tolerance: 0.002
+        angular_tolerance: 0.02
+
+      command_out_type: trajectory_msgs/JointTrajectory
+      publish_joint_positions: true
+      # must stay false: the arm JTC rejects trajectories ending with nonzero velocity
+      publish_joint_velocities: false
+      publish_joint_accelerations: false
+
+      joint_topic: /joint_states
+
+      is_primary_planning_scene_monitor: false   # move_group owns the scene
+      monitored_planning_scene_topic: /monitored_planning_scene
+
+      check_collisions: true
+      collision_check_rate: 10.0
+      self_collision_proximity_threshold: 0.005
+      scene_collision_proximity_threshold: 0.01
+      check_octomap_collisions: false
+
+      use_smoothing: true
+      smoothing_filter_plugin_name: "online_signal_smoothing::ButterworthFilterPlugin"
+
+      # Gate off as on sobit_home: DLS IK keeps the step bounded at singularities.
+      lower_singularity_threshold: 1.0e17
+      hard_stop_singularity_threshold: 1.0e18
+      joint_limit_margins: [0.02]
+      halt_all_joints_in_joint_mode: true
+      halt_all_joints_in_cartesian_mode: true
+
+    # Servo-only IK: move_group keeps KDL (position_only_ik); this block wins for servo.
+    robot_description_kinematics:
+      arm:
+        kinematics_solver: sobits_teleop/DLSKinematicsPlugin
+        kinematics_solver_timeout: 0.005
+        length_scale: 0.28          # ~0.7 x the 0.40 m reach from link2
+        # 5 DOF cannot hold a full 6D pose: keep position, let orientation slip.
+        # Sideways moves turn joint1 and so yaw the tool, which it cannot undo;
+        # at 0.2 that unreachable yaw error held the arm back (felt like a
+        # singularity slowdown). 0.05 still keeps the wrist pitch roughly set.
+        orientation_weight: 0.05
+        damping_min: 0.01
+        damping_max: 0.1
+        singular_value_threshold: 0.05
+        max_step: 0.2
+        joint_limit_margin: 0.03    # stays above servo's joint_limit_margins
+        min_singular_value: 0.005
+        # 6 task rows > 5 joints: there is no nullspace to bias, so posture is off.
+        posture_gain: 0.0
+
+    servo_bridge:
+      pose_rate_hz: 100.0
+      arms: [arm]
+
+      # Reach clamp around the shoulder (link2); EE tops out ~0.40 m from it.
+      max_reach: 0.36
+
+      reset_on_halt: true
+      reset_cooldown_s: 2.0
+      halt_debounce_s: 0.1
+      joint_escape_time_s: 1.0
+      joint_escape_lookback_s: 1.0
+      escape_step: 0.005
+      escape_timeout_s: 2.0
+
+      arm:
+        base_frame_name: link0
+        reach_origin_frame: link2
+        # Same topic servo commands (common.yaml joint_trajectory_topic.arm).
+        joint_traj_topic: /arm_controller/joint_trajectory

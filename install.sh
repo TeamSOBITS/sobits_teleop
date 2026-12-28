@@ -17,7 +17,6 @@ ros_packages=(
     # yubi_description: TeamSOBITS' fork of airoa-org/yubi-sw (hand-package split).
     "yubi-sw|https://github.com/TeamSOBITS/yubi-sw.git|main"
     "sobits_robot_descriptor"
-    "sobits_wbc"
 )
 
 names=()

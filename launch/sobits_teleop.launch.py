@@ -3,13 +3,14 @@ import os
 import sys
 
 
-from ament_index_python.packages import get_package_share_directory
+from ament_index_python.packages import get_package_share_directory, PackageNotFoundError
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction, SetLaunchConfiguration
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import (
     AndSubstitution, EqualsSubstitution, LaunchConfiguration, NotSubstitution,
+    PythonExpression,
 )
 from launch_ros.actions import Node
 
@@ -74,28 +75,40 @@ def _make_hand_retarget(context, *args, **kwargs):
     ) for side in _retarget_sides(context) if hands[side] != 'none']
 
 
-def _device_yaml(cfg_dir, device):
-    """config/<robot>/<device>.yaml; ps5 without its own file uses ps4.yaml (same joy layout under the kernel's
-    hid-playstation / hid-sony drivers)."""
-    path = os.path.join(cfg_dir, f'{device}.yaml')
-    if device == 'ps5' and not os.path.exists(path):
-        robot = os.path.basename(cfg_dir)
-        print(f'[sobits_teleop] no config/{robot}/ps5.yaml; device ps5 uses config/{robot}/ps4.yaml '
-              '(DualSense and DualShock 4 share the joy layout)')
-        return os.path.join(cfg_dir, 'ps4.yaml')
-    return path
+def _pick_device_config(context, *args, **kwargs):
+    """device_config: basename of the device yaml. Sticks with Servo or the whole-body controller use
+    <device>_servo (loaded over <device>.yaml).
+
+    ps5 and keyboard without their own file use the ps4 one: the DualSense has the same joy layout under the kernel's
+    hid-playstation / hid-sony drivers, and config/keyboard_joy.yaml gives the keys the PS4 button numbers.
+    """
+    robot_name = 'floating' if _floating(context) else LaunchConfiguration('robot_name').perform(context)
+    device = LaunchConfiguration('device').perform(context)
+    def on(name):
+        return LaunchConfiguration(name).perform(context).lower() == 'true'
+
+    # The whole-body controller follows the same stick-driven target frame as Servo
+    stick_arm = device != 'quest' and (on('use_wbc') or (on('use_moveit') and on('use_servo')))
+    suffix = '_servo' if stick_arm else ''
+    cfg_dir = os.path.join(get_package_share_directory('sobits_teleop'), 'config', robot_name)
+    if device in ('ps5', 'keyboard') and not os.path.exists(os.path.join(cfg_dir, f'{device}.yaml')):
+        print(f'[sobits_teleop] no config/{robot_name}/{device}.yaml; device {device} uses ps4{suffix}.yaml '
+              '(same button and axis numbers)')
+        device = 'ps4'
+    print(f'[sobits_teleop] config/{robot_name}/{device}{suffix}.yaml')
+    return [SetLaunchConfiguration('device_config', device + suffix)]
 
 
 def _make_teleop_node(context, *args, **kwargs):
     pkg_name = 'sobits_teleop'
     robot_name = LaunchConfiguration('robot_name').perform(context)
-    device = LaunchConfiguration('device').perform(context)
     # floating rigs: the hand part of SOBIT HOME's mapping (controller input); hand_retarget moves the hands
     floating = _floating(context)
     cfg_dir = os.path.join(get_package_share_directory(pkg_name), 'config',
                            'floating' if floating else robot_name)
     common_yaml = os.path.join(cfg_dir, 'common.yaml')
-    device_yaml = _device_yaml(cfg_dir, device)
+    device_config = LaunchConfiguration('device_config').perform(context)
+    device_yaml = os.path.join(cfg_dir, device_config.removesuffix('_servo') + '.yaml')
 
     sides = [] if floating else _retarget_sides(context)
     hands = _hands(context)
@@ -105,9 +118,13 @@ def _make_teleop_node(context, *args, **kwargs):
     per_arm = desc is not None and all(f'hand_{s}_type' in desc.urdf.args for s in hand_config.SIDES)
     device_yaml = hand_config.fit_device(device_yaml, get_package_share_directory(pkg_name),
                                          hands if per_arm else None, variant)
-    parameters = [common_yaml, device_yaml]
+    device_yamls = [device_yaml]
+    if device_config.endswith('_servo'):  # adds the stick arm to the device's own mapping
+        device_yamls.append(os.path.join(cfg_dir, device_config + '.yaml'))
+    parameters = [common_yaml, *device_yamls]
     if desc is not None:
-        rdp.validate_device(desc, rdp.read_params(device_yaml))
+        for path in device_yamls:
+            rdp.validate_device(desc, rdp.read_params(path))
         overrides = rdp.descriptor_params(desc)
         for key in rdp.shadowed_keys(rdp.read_params(common_yaml), overrides):
             print(f'[sobits_teleop] WARNING: {key} in common.yaml is overridden by '
@@ -125,6 +142,30 @@ def _make_teleop_node(context, *args, **kwargs):
         output='screen',
         namespace=robot_name,
         parameters=parameters,
+    )]
+
+
+def _make_wbc(context, *args, **kwargs):
+    """use_wbc: the whole-body controller follows the target frames instead of a MoveIt backend."""
+    if LaunchConfiguration('use_wbc').perform(context).lower() != 'true' or _floating(context):
+        return []
+    robot_name = LaunchConfiguration('robot_name').perform(context)
+    try:
+        wbc_launch = os.path.join(get_package_share_directory('sobits_wbc'), 'launch', 'wbc.launch.py')
+    except PackageNotFoundError:
+        raise RuntimeError('use_wbc:=true needs the package sobits_wbc (github.com/TeamSOBITS/sobits_wbc)')
+    desc = rdp.try_load(robot_name)
+    # Only robots with a hand per arm have these xacro arguments
+    hands = [f'hand_{s}_type:={h}' for s, h in _hands(context).items()
+             if desc is not None and f'hand_{s}_type' in desc.urdf.args]
+    return [IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(wbc_launch),
+        launch_arguments={
+            'robot': robot_name,
+            'use_sim_time': LaunchConfiguration('use_sim_time').perform(context),
+            'mode': LaunchConfiguration('wbc_mode').perform(context),
+            'xacro_args': ' '.join(hands),
+        }.items(),
     )]
 
 
@@ -156,8 +197,8 @@ def generate_launch_description():
     declare_device_cmd = DeclareLaunchArgument(
         'device',
         default_value='ps4',
-        description='Input device type: ps4, ps5 (DualSense; uses ps4.yaml unless the robot has ps5.yaml), '
-                    'quest, keyboard'
+        description='Input device type: ps4, ps5 (DualSense), keyboard, quest; ps5 and keyboard use ps4.yaml '
+                    'unless the robot has its own file'
     )
     declare_joystick_device_cmd = DeclareLaunchArgument(
         'joystick_device',
@@ -182,19 +223,19 @@ def generate_launch_description():
     declare_use_moveit_cmd = DeclareLaunchArgument(
         'use_moveit',
         default_value='false',
-        description='Launch MoveIt arm controller for Quest arm teleoperation'
+        description='Enable the arm-tracking backend (plan: Quest only; servo: Quest/PS4/keyboard)'
     )
     declare_use_servo_cmd = DeclareLaunchArgument(
         'use_servo',
         default_value='false',
         description='Use MoveIt Servo pose tracking instead of the plan-and-replace '
-                    'moveit_arm_controller backend (device=quest && use_moveit must also be true)'
+                    'moveit_arm_controller backend (use_moveit must also be true)'
     )
     declare_use_wbc_cmd = DeclareLaunchArgument(
         'use_wbc',
         default_value='false',
         description='Track with the whole-body controller (sobits_wbc) instead of a MoveIt backend '
-                    '(device=quest; use_moveit and use_servo are then ignored)'
+                    '(any device; use_moveit and use_servo are then ignored)'
     )
     declare_wbc_mode_cmd = DeclareLaunchArgument(
         'wbc_mode', default_value='arm_only', choices=['arm_only', 'arm_lift'],
@@ -248,49 +289,35 @@ def generate_launch_description():
         }.items(),
     )
 
-    # Arm-tracking backends (device=quest), exactly one runs: use_wbc, else use_moveit
-    # with or without use_servo.
+    # Arm-tracking backends, exactly one runs: use_wbc, else use_moveit with or without use_servo
+    # (plan: quest only).
     launch_include_dir = os.path.join(
         get_package_share_directory(pkg_name), 'launch', 'include')
     backend_args = {
         'robot_name': robot_name,
+        'device_config': LaunchConfiguration('device_config'),
         'use_sim_time': LaunchConfiguration('use_sim_time'),
     }.items()
 
-    use_moveit_backend = AndSubstitution(AndSubstitution(
-        EqualsSubstitution(LaunchConfiguration('device'), 'quest'),
-        LaunchConfiguration('use_moveit')
-    ), NotSubstitution(LaunchConfiguration('use_wbc')))
+    use_moveit_backend = AndSubstitution(
+        LaunchConfiguration('use_moveit'), NotSubstitution(LaunchConfiguration('use_wbc')))
 
     arm_backend_plan_launch = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             os.path.join(launch_include_dir, 'arm_backend_plan.launch.py')),
         launch_arguments=backend_args,
-        condition=IfCondition(AndSubstitution(
-            use_moveit_backend, NotSubstitution(LaunchConfiguration('use_servo'))))
+        condition=IfCondition(AndSubstitution(AndSubstitution(
+            EqualsSubstitution(device, 'quest'), use_moveit_backend),
+            NotSubstitution(LaunchConfiguration('use_servo'))))
     )
 
     arm_backend_servo_launch = IncludeLaunchDescription(
         PythonLaunchDescriptionSource(
             os.path.join(launch_include_dir, 'arm_backend_servo.launch.py')),
         launch_arguments=backend_args,
-        condition=IfCondition(AndSubstitution(
-            use_moveit_backend, LaunchConfiguration('use_servo')))
-    )
-
-    arm_backend_wbc_launch = IncludeLaunchDescription(
-        PythonLaunchDescriptionSource(
-            os.path.join(get_package_share_directory('sobits_wbc'), 'launch', 'wbc.launch.py')),
-        launch_arguments={
-            'robot': robot_name,
-            'use_sim_time': LaunchConfiguration('use_sim_time'),
-            'mode': LaunchConfiguration('wbc_mode'),
-            'xacro_args': ['hand_left_type:=', LaunchConfiguration('hand_left_type'),
-                           ' hand_right_type:=', LaunchConfiguration('hand_right_type')],
-        }.items(),
-        condition=IfCondition(AndSubstitution(
-            EqualsSubstitution(LaunchConfiguration('device'), 'quest'),
-            LaunchConfiguration('use_wbc')))
+        condition=IfCondition(AndSubstitution(AndSubstitution(
+            PythonExpression(["'", device, "' in ('quest', 'ps4', 'ps5', 'keyboard')"]),
+            use_moveit_backend), LaunchConfiguration('use_servo')))
     )
 
     return LaunchDescription([
@@ -313,11 +340,13 @@ def generate_launch_description():
         *[DeclareLaunchArgument(n, default_value=d, description=t) for n, d, t in floating_teleop.ARGS],
         # Before controller_input: floating mode sets device
         OpaqueFunction(function=_floating_setup),
+        # Before the teleop node and the servo backend: both read the same device yaml
+        OpaqueFunction(function=_pick_device_config),
         OpaqueFunction(function=_make_teleop_node),
         OpaqueFunction(function=_make_hand_retarget),
         OpaqueFunction(function=_make_record_bridge),
         arm_backend_plan_launch,
         arm_backend_servo_launch,
-        arm_backend_wbc_launch,
+        OpaqueFunction(function=_make_wbc),
         controller_input_launch
     ])

@@ -1,3 +1,5 @@
+# Shared layout of all SOBITS robots: see "PS4 / PS5 / keyboard layout" in the README.
+# Gripper end points from SOBIT LIGHT, which has the same hand and gear ratio (metres). Not tried on the robot.
 /**:
   ros__parameters:
     controllers_name:
@@ -8,24 +10,23 @@
       groups_name:
       - head
       - arm
+      - hand
       head:
         joints_name:
         - head_camera_tilt_joint
         - head_camera_pan_joint
         head_camera_tilt_joint:
-          button: 2
-          fast_button: 6
-          axis: 1
+          button: 2  # triangle
+          axis: 1  # left stick up/down
           axis_sign: 1
-          speed: 0.1
-          fast_speed: 0.5
+          speed: 0.4
+          max_lead: 0.15
         head_camera_pan_joint:
-          button: 2
-          fast_button: 6
-          axis: 0
+          button: 2  # triangle
+          axis: 0  # left stick left/right
           axis_sign: 1
-          speed: 0.1
-          fast_speed: 0.5
+          speed: 0.4
+          max_lead: 0.15
       arm:
         joints_name:
         - arm_shoulder_roll_joint
@@ -35,66 +36,96 @@
         - arm_wrist_pitch_joint
         - arm_wrist_roll_joint
         arm_shoulder_roll_joint:
-          button: 1
-          fast_button: 6
-          axis: 0
+          button: 1  # o
+          axis: 0  # left stick left/right
           axis_sign: -1
-          speed: 0.1
-          fast_speed: 0.5
+          speed: 0.4
+          max_lead: 0.15
         arm_shoulder_pitch_joint:
-          button: 1
-          fast_button: 6
-          axis: 1
+          button: 1  # o
+          axis: 1  # left stick up/down
           axis_sign: -1
-          speed: 0.1
-          fast_speed: 0.5
+          speed: 0.4
+          max_lead: 0.15
         arm_elbow_pitch_joint:
-          button: 0
-          fast_button: 6
-          axis: 1
+          button: 0  # x
+          axis: 1  # left stick up/down
           axis_sign: -1
-          speed: 0.1
-          fast_speed: 0.5
+          speed: 0.4
+          max_lead: 0.15
         arm_forearm_roll_joint:
-          button: 0
-          fast_button: 6
-          axis: 0
+          button: 0  # x
+          axis: 0  # left stick left/right
           axis_sign: -1
-          speed: 0.1
-          fast_speed: 0.5
+          speed: 0.4
+          max_lead: 0.15
         arm_wrist_pitch_joint:
-          button: 3
-          fast_button: 6
-          axis: 1
+          button: 3  # square
+          axis: 1  # left stick up/down
           axis_sign: -1
-          speed: 0.1
-          fast_speed: 0.5
+          speed: 0.4
+          max_lead: 0.15
         arm_wrist_roll_joint:
-          button: 3
-          fast_button: 6
-          axis: 0
+          button: 3  # square
+          axis: 0  # left stick left/right
           axis_sign: -1
-          speed: 0.1
-          fast_speed: 0.5
+          speed: 0.4
+          max_lead: 0.15
+      hand:
+        joints_name:
+        - hand_joint
+        hand_joint:
+          button: 4  # L1
+          axis: 1  # left stick up/down
+          axis_sign: 1
+          speed: 0.02  # m/s
+          max_lead: 0.005  # m
     controller_poses:
-      trigger: 8
+      trigger: 8  # SHARE
       poses:
         poses_name:
         - initial_pose
         - detecting_pose
+        - hand_open
+        - hand_close
         initial_pose:
-          button: 2
+          button: 2  # triangle
         detecting_pose:
-          button: 0
+          button: 1  # o
+        hand_open:
+          button: -1
+          time_from_start: 3.0
+          groups_name:
+          - hand
+          hand:
+            joints_name:
+            - hand_joint
+            positions:
+            - 0.029
+        hand_close:
+          button: -1
+          time_from_start: 3.0
+          groups_name:
+          - hand
+          hand:
+            joints_name:
+            - hand_joint
+            positions:
+            - -0.013
+      cycles:
+        cycles_name:
+        - hand_toggle
+        hand_toggle:
+          button: 11  # L3
+          poses:  # close first: the hand boots open
+          - hand_close
+          - hand_open
     controller_velocity:
-      enable_button: 5
-      fast_enable_button: 7
+      enable_button: 5  # R1
       axis_sign: 1
       linear:
         x_axis: 1
-        y_axis: 0
         scale: 0.2
-        fast_scale: 0.6
       angular:
+        axis: 3
         scale: 0.2
-        fast_scale: 0.6

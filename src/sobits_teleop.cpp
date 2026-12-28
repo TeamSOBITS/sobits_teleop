@@ -5,6 +5,11 @@ namespace sobits_teleop
 
 // Axis value above which a hold-style axis (trigger/mode switch) reads as "on".
 constexpr double kAxisHoldThreshold = 0.5;
+// Without a joy message for this long, everything counts as released (controller unplugged).
+constexpr std::chrono::milliseconds kJoyTimeout{500};
+// The controller restarts from the measured position at every message: with a longer time it
+// only gets part of the way while jogging, and the joint jumps the rest at release.
+constexpr double kJogTimeFromStart = 0.001;
 
 SOBITSTeleop::SOBITSTeleop(const rclcpp::NodeOptions & options)
 : Node(
@@ -41,6 +46,8 @@ SOBITSTeleop::SOBITSTeleop(const rclcpp::NodeOptions & options)
     std::bind(&SOBITSTeleop::robot_tf_static_callback, this, std::placeholders::_1));
 
   robot_description_source_node_ = "robot_state_publisher";
+  // Set an absolute name for robots whose robot_state_publisher runs outside this namespace.
+  get_param("robot_topic_name.robot_description_node", robot_description_source_node_);
   async_param_client_ = std::make_shared<rclcpp::AsyncParametersClient>(this,
       robot_description_source_node_);
 
@@ -59,8 +66,6 @@ SOBITSTeleop::SOBITSTeleop(const rclcpp::NodeOptions & options)
       "teleop_rate_hz=%.2f is out of sane bounds [1, 1000] — clamping", teleop_rate_hz_);
     teleop_rate_hz_ = std::clamp(teleop_rate_hz_, 1.0, 1000.0);
   }
-  // Config speeds are radians per legacy 50 ms tick; scale so teleop_rate_hz_ doesn't change jog speed.
-  jog_tick_scale_ = (1.0 / teleop_rate_hz_) / 0.05;
 
   timer_ = create_wall_timer(
     std::chrono::duration<double>(1.0 / teleop_rate_hz_),
@@ -158,6 +163,7 @@ bool SOBITSTeleop::clamp_to_limits_checked(const std::string & joint, double & v
 
 void SOBITSTeleop::publish_arm_tracking(const std::string & arm, bool enabled)
 {
+  jog_.clear();  // the arm backend moves the joints
   auto it = arm_track_pubs_.find(arm);
   if (it == arm_track_pubs_.end()) {return;}
   std_msgs::msg::Bool msg;
@@ -251,6 +257,21 @@ bool SOBITSTeleop::button_down(int idx) const
   return idx >= 0 && idx < static_cast<int>(latest_buttons_.size()) && latest_buttons_[idx] == 1;
 }
 
+bool SOBITSTeleop::button_enables(int idx) const
+{
+  return button_down(idx) &&
+         (idx >= static_cast<int>(stale_buttons_.size()) || !stale_buttons_[idx]);
+}
+
+void SOBITSTeleop::update_stale_buttons()
+{
+  stale_buttons_.resize(latest_buttons_.size(), false);
+  const bool engaged = stick_arm_engaged();
+  for (size_t i = 0; i < latest_buttons_.size(); ++i) {
+    stale_buttons_[i] = latest_buttons_[i] == 1 && (engaged || stale_buttons_[i]);
+  }
+}
+
 bool SOBITSTeleop::button_pressed(int idx) const
 {
   return button_down(idx) &&
@@ -270,25 +291,36 @@ double SOBITSTeleop::axis_value(int idx) const
   return (idx >= 0 && idx < static_cast<int>(latest_axes_.size())) ? latest_axes_[idx] : 0.0;
 }
 
+bool SOBITSTeleop::lookup_end_effector(
+  const std::string & label, const std::string & frame, tf2::Transform & out)
+{
+  try {
+    tf2::fromMsg(tf_buffer_->lookupTransform(base_frame_, frame, tf2::TimePointZero,
+      tf2::Duration(0)).transform, out);
+    return true;
+  } catch (tf2::TransformException & ex) {
+    RCLCPP_WARN_THROTTLE(this->get_logger(), *get_clock(), 2000,
+      "%s EE TF lookup failed: %s", label.c_str(), ex.what());
+    return false;
+  }
+}
+
+void SOBITSTeleop::broadcast_in_base(const std::string & child_frame, const tf2::Transform & tf)
+{
+  geometry_msgs::msg::TransformStamped msg;
+  msg.header.stamp = this->now();
+  msg.header.frame_id = base_frame_;
+  msg.child_frame_id = child_frame;
+  msg.transform = tf2::toMsg(tf);
+  tf_broadcaster_->sendTransform(msg);
+}
+
 // EE lookup, latch, soft-start ramp, rate limiter, and target broadcast for one arm.
 void SOBITSTeleop::process_arm(
   const QuestArmMap & m, ArmTrackState & st, bool /*head_tf_ok*/,
   bool arm_enabled)
 {
-  bool ee_ok = false;
-  try {
-    geometry_msgs::msg::TransformStamped ee_msg = tf_buffer_->lookupTransform(
-      base_frame_,
-      m.end_effector_frame_name,
-        tf2::TimePointZero,
-        tf2::Duration(0)
-    );
-    tf2::fromMsg(ee_msg.transform, st.current_tf_ee);
-    ee_ok = true;
-  } catch (tf2::TransformException & ex) {
-    RCLCPP_WARN_THROTTLE(this->get_logger(), *get_clock(), 2000,
-      "%s EE TF lookup failed: %s", m.controller.c_str(), ex.what());
-  }
+  const bool ee_ok = lookup_end_effector(m.controller, m.end_effector_frame_name, st.current_tf_ee);
 
   // Compute raw target in base_footprint space (HMD + scaled controller delta from HMD).
   tf2::Transform T_target;
@@ -384,12 +416,7 @@ void SOBITSTeleop::process_arm(
   }
 
   // Publish target under base_footprint (visualization — stays fixed in robot space).
-  geometry_msgs::msg::TransformStamped target_msg;
-  target_msg.header.stamp = this->now();
-  target_msg.header.frame_id = base_frame_;
-  target_msg.child_frame_id = m.target_frame_name;
-  target_msg.transform = tf2::toMsg(T_pub);
-  tf_broadcaster_->sendTransform(target_msg);
+  broadcast_in_base(m.target_frame_name, T_pub);
 
   // Enable tracking only after the first re-zeroed target is on TF, else a
   // waking backend would plan toward the stale pre-latch target.
@@ -421,6 +448,8 @@ void SOBITSTeleop::load_parameters()
 
   // robot.yaml lists every group's topic; a device.yaml only uses a subset.
   mark_visited("robot_topic_name.joint_trajectory_topic");
+  // Read only by arm_backend_servo.launch.py.
+  read_keys_.insert("robot_topic_name.move_group_node");
 
   get_param("robot_topic_name.cmd_vel_topic", cvm_.topic);
   if (!cvm_.topic.empty()) {  // no base (floating rigs): no cmd_vel
@@ -463,8 +492,15 @@ void SOBITSTeleop::load_parameters()
             jm.speed);
         get_param("controller_joints." + joint_group + "." + joint_name + ".fast_speed",
             jm.fast_speed);
+        get_param("controller_joints." + joint_group + "." + joint_name + ".max_lead",
+            jm.max_lead);
         jm.joint_trajectory_topic = group_trajectory_topic(joint_group);
         if (jm.joint_trajectory_topic.empty()) {continue;}
+        if (jm.max_lead <= 0.0) {
+          RCLCPP_ERROR(get_logger(), "Joint '%s' needs max_lead > 0 (rad or m) — skipping",
+            joint_name.c_str());
+          continue;
+        }
 
         joint_mappings_[joint_name] = jm;
         joint_pub[jm.joint_trajectory_topic] = this->create_publisher<trajectory_msgs::msg::JointTrajectory>(
@@ -776,10 +812,39 @@ void SOBITSTeleop::load_parameters()
   if (controller_enabled("controller_cartesian") &&
     has_param("controller_cartesian.groups_name"))
   {
-    get_param("controller_cartesian.groups_name", quest_groups_);
-    for (const auto & group : quest_groups_) {
-      const bool is_arm = has_param("controller_cartesian." + group +
-          ".end_effector_frame_name");
+    get_param("controller_cartesian.groups_name", cartesian_groups_);
+    get_param("controller_cartesian.select_button", joy_cartesian_select_button_);
+    for (const auto & group : cartesian_groups_) {
+      const std::string p = "controller_cartesian." + group + ".";
+      const bool is_arm = has_param(p + "end_effector_frame_name");
+      // Quest arms name a controller_frame_name, PS4/keyboard arms name their stick axes.
+      const bool is_joy = is_arm && !has_param(p + "controller_frame_name") &&
+        has_param(p + "axes");
+
+      if (is_joy) {
+        JoyCartesianMap jm{};
+        jm.group = group;
+        get_param(p + "end_effector_frame_name", jm.end_effector_frame_name);
+        get_param(p + "target_frame_name", jm.target_frame_name);
+        get_param(p + "enable_button", jm.enable_button);
+        get_param(p + "rotate_button", jm.rotate_button);
+        get_param(p + "rotate_axes", jm.rotate_axes);
+        get_param(p + "axes", jm.axes);
+        get_param(p + "linear_speed", jm.linear_speed);
+        get_param(p + "angular_speed", jm.angular_speed);
+        if (jm.target_frame_name.empty() || jm.axes.size() != 3 ||
+          jm.rotate_axes.size() != 3 || jm.enable_button < 0)
+        {
+          RCLCPP_ERROR(get_logger(),
+            "Stick cartesian group '%s' needs target_frame_name, 3 axes, 3 rotate_axes and enable_button "
+            "(a deadman) — skipping", group.c_str());
+          continue;
+        }
+        jm.trajectory_topic = get_node_topics_interface()->resolve_topic_name(
+          group_trajectory_topic(group));
+        joy_cartesian_.push_back(jm);
+        continue;
+      }
 
       if (is_arm) {
         QuestArmMap am{};
@@ -812,7 +877,8 @@ void SOBITSTeleop::load_parameters()
         if (am.controller_frame_name.empty() || am.controller_echo_frame_name.empty()) {
           RCLCPP_ERROR(get_logger(),
             "Target arm '%s' needs controller_frame_name and "
-            "controller_echo_frame_name — skipping", group.c_str());
+            "controller_echo_frame_name (Quest), or 'axes' for a PS4/keyboard "
+            "stick arm — skipping", group.c_str());
           continue;
         }
 
@@ -829,20 +895,30 @@ void SOBITSTeleop::load_parameters()
             group.c_str());
       }
     }
-    RCLCPP_INFO(get_logger(), "Loaded %zu cartesian arm parameters from rosparam",
-      quest_arm_mappings_.size());
-    has_cartesian_groups_ = !quest_groups_.empty();
+    RCLCPP_INFO(get_logger(),
+      "Loaded %zu controller + %zu stick cartesian arm(s) from rosparam",
+      quest_arm_mappings_.size(), joy_cartesian_.size());
+    // Count only arms that actually loaded, so the "Config:" summary reports a
+    // block whose every group was rejected as not configured.
+    has_cartesian_groups_ = !quest_arm_mappings_.empty() || !joy_cartesian_.empty();
 
     // Create one enable-publisher per arm (planning group)
+    std::vector<std::string> arm_groups;
     for (const auto & [arm_name, am] : quest_arm_mappings_) {
-      if (arm_track_pubs_.find(am.group) == arm_track_pubs_.end()) {
+      arm_groups.push_back(am.group);
+    }
+    for (const auto & jm : joy_cartesian_) {
+      arm_groups.push_back(jm.group);
+    }
+    for (const auto & group : arm_groups) {
+      if (arm_track_pubs_.find(group) == arm_track_pubs_.end()) {
         // transient_local so a late-starting subscriber (e.g. the Servo bridge)
         // still receives the current enable state.
-        arm_track_pubs_[am.group] = this->create_publisher<std_msgs::msg::Bool>(
-          am.group + "/moveit_track_enabled",
+        arm_track_pubs_[group] = this->create_publisher<std_msgs::msg::Bool>(
+          group + "/moveit_track_enabled",
           rclcpp::QoS(1).reliable().transient_local());
         RCLCPP_INFO(get_logger(),
-          "Created arm track publisher for '%s'", am.group.c_str());
+          "Created arm track publisher for '%s'", group.c_str());
       }
     }
   }
@@ -860,7 +936,8 @@ void SOBITSTeleop::load_parameters()
       "joint_states_topic is required for joint or quest teleop, disabling those controls.");
     joint_mappings_.clear();
     quest_arm_mappings_.clear();
-    quest_groups_.clear();
+    cartesian_groups_.clear();
+    joy_cartesian_.clear();
     has_cartesian_groups_ = false;
     requires_joint_states_ = false;
   }
@@ -925,6 +1002,10 @@ void SOBITSTeleop::joy_callback(const sensor_msgs::msg::Joy::SharedPtr msg)
   // survives until the next tick even if several joy messages arrive between ticks.
   latest_axes_ = msg->axes;
   latest_buttons_ = msg->buttons;
+  // A button still held after a gap is not a new press.
+  if (joy_lost_) {previous_buttons_ = msg->buttons;}
+  joy_lost_ = false;
+  last_joy_time_ = std::chrono::steady_clock::now();
   joy_received_ = true;
 }
 
@@ -975,6 +1056,19 @@ bool SOBITSTeleop::send_pose(
   const PoseMap & pose_map, const std::vector<std::string> & exclude,
   const PoseJointGroup * only)
 {
+  // Servo streams to the engaged arm's controller and would overwrite the pose.
+  bool blocked = pose_map.joint_groups.empty() && stick_arm_engaged();
+  for (const auto & pg : pose_map.joint_groups) {
+    const bool sent = (!only || &pg == only) && std::find(exclude.begin(), exclude.end(),
+        topic_group_name(pg.joint_trajectory_topic)) == exclude.end();
+    blocked = blocked || (sent && stick_arm_drives(pg.joint_trajectory_topic));
+  }
+  if (blocked) {
+    RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 3000,
+      "Pose '%s' skipped: release the arm first", pose_map.pose_name.c_str());
+    return false;
+  }
+
   // YAML-defined pose: publish straight to the controllers, no action server.
   if (!pose_map.joint_groups.empty()) {
     for (const auto & pg : pose_map.joint_groups) {
@@ -999,6 +1093,12 @@ bool SOBITSTeleop::send_pose(
       traj.points.push_back(pt);
 
       it->second->publish(traj);
+      // Only these joints move: a gripper pose must not make the arm jog from where it sags.
+      for (const auto & kv : joint_mappings_) {
+        if (kv.second.joint_trajectory_topic == pg.joint_trajectory_topic) {
+          jog_.erase(kv.second.joint_name);
+        }
+      }
     }
     RCLCPP_INFO(get_logger(), "Sending pose '%s' over %zu joint group(s), %.1f s",
       pose_map.pose_name.c_str(), only ? 1u : pose_map.joint_groups.size(),
@@ -1006,6 +1106,7 @@ bool SOBITSTeleop::send_pose(
     return true;
   }
 
+  jog_.clear();  // the pose moves the joints
   if (!move_to_pose_client_->action_server_is_ready()) {
     RCLCPP_WARN_THROTTLE(get_logger(), *get_clock(), 3000,
       "move_to_pose action server not ready — skipping pose '%s'", pose_map.pose_name.c_str());
@@ -1079,38 +1180,84 @@ bool SOBITSTeleop::lookup_quest_frame(
 void SOBITSTeleop::process_joints()
 {
   std::map<std::string, trajectory_msgs::msg::JointTrajectory> trajs;
+  const auto add = [&trajs, this](const JointMap & m, double position) {
+      auto & traj = trajs[m.joint_trajectory_topic];
+      if (traj.points.empty()) {
+        traj.points.emplace_back();
+        traj.points[0].time_from_start = rclcpp::Duration::from_seconds(kJogTimeFromStart);
+      }
+      traj.joint_names.push_back(m.joint_name);
+      traj.points[0].positions.push_back(position);
+    };
+  std::vector<const JointMap *> idle;
+
+  // While a stick arm is engaged, the sticks belong to it.
+  const bool locked = stick_arm_engaged();
 
   for (auto &[name, m] : joint_mappings_) {
-
     // Either enable source arms the joint; with neither set it is always live.
     const bool gated = m.button >= 0 || m.enable_axis >= 0;
-    if (gated && !button_down(m.button) && !axis_held(m.enable_axis)) {continue;}
+    const bool enabled = !gated || button_enables(m.button) || axis_held(m.enable_axis);
 
-    float axis_val = axis_value(m.axis);
-    if (std::abs(axis_val) < 1e-3) {continue;}
+    const float axis_val = enabled ? static_cast<float>(axis_value(m.axis)) : 0.0f;
     // Shared stick: ignore a push that leans toward the guarded axis.
-    if (m.dominant_over >= 0 &&
-      std::abs(axis_val) <= std::abs(axis_value(m.dominant_over)))
-    {
+    const bool guarded = m.dominant_over >= 0 &&
+      std::abs(axis_val) <= std::abs(axis_value(m.dominant_over));
+    const bool driving = enabled && std::abs(axis_val) >= 1e-3 && !guarded && !locked;
+
+    const auto measured_it = joint_pos_.find(m.joint_name);
+    if (measured_it == joint_pos_.end()) {continue;}
+    const double measured = measured_it->second;
+    JogState & jog = jog_[m.joint_name];
+
+    if (!driving) {
+      // Send nothing: the controller holds the last command. Sending the measured position
+      // would lower a sagging joint at every release.
+      jog.idle_s += tick_period();
+      if (!jog.settled && jog.idle_s >= kJogSettleTime) {
+        jog.settled = true;
+        jog.rest = measured;
+      }
+      // Something else moved the joint: the next jog starts where it is now.
+      if (jog.settled && std::abs(measured - jog.rest) > kJogMovedTolerance * m.max_lead) {
+        jog.command = NAN;
+      }
+      idle.push_back(&m);
       continue;
     }
+    jog.idle_s = 0.0;
+    jog.settled = false;
 
     const bool fast = button_down(m.fast_button) || axis_held(m.fast_axis);
-
-    // Config speeds are radians per legacy 50 ms tick — scale to the actual loop rate.
-    double delta_pos = axis_val * m.axis_sign * (fast ? m.fast_speed : m.speed) * jog_tick_scale_;
-    double target = joint_pos_[m.joint_name] + delta_pos;
+    const double step =
+      axis_val * m.axis_sign * (fast ? m.fast_speed : m.speed) * tick_period();
+    double target = std::clamp((std::isfinite(jog.command) ? jog.command : measured) + step,
+        measured - m.max_lead, measured + m.max_lead);
     if (!clamp_to_limits_checked(m.joint_name, target)) {continue;}
-    joint_pos_[m.joint_name] = target;
+    const Limit & lim = joint_limits_.at(m.joint_name);
+    const auto [lo, hi] = std::minmax({lim.lower, lim.upper});
+    const double margin = kJogLimitMargin * (hi - lo);
+    if (std::isfinite(margin)) {
+      // min / max: a joint already inside the margin is not pulled back.
+      target = std::clamp(target, std::min(lo + margin, measured), std::max(hi - margin, measured));
+    }
+    jog.command = target;
 
-    auto & traj = trajs[m.joint_trajectory_topic];
-    traj.joint_names.push_back(m.joint_name);
-    if (traj.points.empty()) {
-      trajectory_msgs::msg::JointTrajectoryPoint p;
-      p.positions = {joint_pos_[m.joint_name]};
-      p.time_from_start = rclcpp::Duration::from_seconds(dt());
-      traj.points.push_back(p);
-    } else {traj.points[0].positions.push_back(joint_pos_[m.joint_name]);}
+    add(m, target);
+  }
+
+  // Name every joint of a moving group: controllers may hold an unnamed joint at its measured
+  // position, which lowers it with each message.
+  for (const JointMap * m : idle) {
+    if (!trajs.count(m->joint_trajectory_topic)) {continue;}
+    JogState & jog = jog_[m->joint_name];
+    if (!std::isfinite(jog.command)) {
+      double hold = joint_pos_[m->joint_name];
+      if (!clamp_to_limits_checked(m->joint_name, hold)) {continue;}
+      jog = JogState{};
+      jog.command = hold;
+    }
+    add(*m, jog.command);
   }
 
   for (auto & tj : trajs) {
@@ -1155,9 +1302,11 @@ void SOBITSTeleop::process_poses()
 // set by how far it is pushed. Releasing leaves them where they are.
 void SOBITSTeleop::process_pose_blends()
 {
+  if (stick_arm_engaged()) {return;}  // the sticks belong to the arm
+
   for (const auto & bl : pose_blends_) {
     const bool gated = bl.enable_axis >= 0 || bl.enable_button >= 0;
-    if (gated && !axis_held(bl.enable_axis) && !button_down(bl.enable_button)) {continue;}
+    if (gated && !axis_held(bl.enable_axis) && !button_enables(bl.enable_button)) {continue;}
 
     double deflection = axis_value(bl.axis) * bl.axis_sign;
     if (button_down(bl.to_button)) {deflection = 1.0;}
@@ -1172,7 +1321,7 @@ void SOBITSTeleop::process_pose_blends()
     }
 
     const bool toward_to = deflection > 0.0;
-    const double step = bl.speed * std::abs(deflection) * jog_tick_scale_;
+    const double step = bl.speed * std::abs(deflection) * tick_period();
 
     for (const auto & bg : bl.groups) {
       trajectory_msgs::msg::JointTrajectory traj;
@@ -1185,6 +1334,7 @@ void SOBITSTeleop::process_pose_blends()
         if ((goal > cur && next > goal) || (goal < cur && next < goal)) {next = goal;}
         if (!clamp_to_limits_checked(jn, next)) {continue;}
         joint_pos_[jn] = next;
+        jog_.erase(jn);
         traj.joint_names.push_back(jn);
         pt.positions.push_back(next);
       }
@@ -1214,10 +1364,9 @@ void SOBITSTeleop::process_pose_cycles()
     const std::string & pose_name = pc.poses[pc.index];
     for (const auto & pm : pose_mappings_) {
       if (pm.pose_name != pose_name) {continue;}
-      send_pose(pm, pc.exclude_groups);
+      if (send_pose(pm, pc.exclude_groups)) {pc.index = (pc.index + 1) % pc.poses.size();}
       break;
     }
-    pc.index = (pc.index + 1) % pc.poses.size();
   }
 }
 
@@ -1234,7 +1383,7 @@ void SOBITSTeleop::process_cmd_vel()
     if (cvm_.button >= 0 &&
       cvm_.button < static_cast<int>(latest_buttons_.size()))
     {
-      cmd_vel_enabled = button_down(cvm_.button);
+      cmd_vel_enabled = button_enables(cvm_.button);
       if (cvm_.fast_button >= 0 &&
         cvm_.fast_button < static_cast<int>(latest_buttons_.size()))
       {
@@ -1252,6 +1401,8 @@ void SOBITSTeleop::process_cmd_vel()
         fast_mode = fast_mode || axis_held(cvm_.fast_axis);
       }
     }
+
+    if (stick_arm_engaged()) {cmd_vel_enabled = false;}  // the sticks belong to the arm
 
     if (cmd_vel_enabled) {
       const double linear_scale =
@@ -1355,11 +1506,114 @@ void SOBITSTeleop::process_tracked_group(QuestTrackedGroup & g)
   }
 }
 
+bool SOBITSTeleop::stick_arm_engaged() const
+{
+  return std::any_of(joy_cartesian_.begin(), joy_cartesian_.end(),
+           [](const JoyCartesianMap & m) {return m.latched;});
+}
+
+bool SOBITSTeleop::stick_arm_drives(const std::string & topic)
+{
+  const auto name = get_node_topics_interface()->resolve_topic_name(topic);
+  return std::any_of(joy_cartesian_.begin(), joy_cartesian_.end(),
+           [&name](const JoyCartesianMap & m) {return m.latched && m.trajectory_topic == name;});
+}
+
+// Stick-driven cartesian arms. Mirrors process_arm's contract with the backend:
+// broadcast the target TF first, then raise moveit_track_enabled, so Servo
+// (via servo_target_bridge) never sees a stale target.
+void SOBITSTeleop::process_joy_cartesian()
+{
+  if (joy_cartesian_.empty()) {return;}
+
+  bool any_enabled = false;
+  for (const auto & m : joy_cartesian_) {
+    any_enabled = any_enabled || button_down(m.enable_button);
+  }
+  if (joy_cartesian_select_button_ >= 0 && joy_cartesian_.size() > 1 &&
+    !any_enabled && button_pressed(joy_cartesian_select_button_))
+  {
+    joy_cartesian_selected_ = (joy_cartesian_selected_ + 1) % joy_cartesian_.size();
+    RCLCPP_INFO(get_logger(), "Cartesian arm selected: %s",
+      joy_cartesian_[joy_cartesian_selected_].group.c_str());
+  }
+
+  const double dt = tick_period();
+  for (size_t i = 0; i < joy_cartesian_.size(); ++i) {
+    auto & m = joy_cartesian_[i];
+    const bool selected = joy_cartesian_select_button_ < 0 || i == joy_cartesian_selected_;
+    const bool enabled = selected && button_down(m.enable_button);
+
+    tf2::Transform T_ee;
+    if (!enabled || !lookup_end_effector(m.group, m.end_effector_frame_name, T_ee)) {
+      if (m.latched) {
+        m.latched = false;
+        publish_arm_tracking(m.group, false);
+        RCLCPP_INFO(get_logger(), "%s cartesian released", m.group.c_str());
+      }
+      continue;
+    }
+
+    const bool just_latched = !m.latched;
+    if (just_latched) {
+      m.target = T_ee;  // start on the EE so enabling never moves the arm
+      m.latched = true;
+    } else {
+      const bool rotate = button_down(m.rotate_button);
+      const auto & axes = rotate ? m.rotate_axes : m.axes;
+      tf2::Vector3 v(0.0, 0.0, 0.0);
+      for (int k = 0; k < 3; ++k) {
+        const double raw = axis_value(static_cast<int>(axes[k]));
+        if (std::abs(raw) >= kJoyCartesianDeadzone) {v[k] = std::clamp(raw, -1.0, 1.0);}
+      }
+      // Lead bounds apply only while driven, so an idle target holds still.
+      if (v.length2() > 0.0) {
+        if (!rotate) {
+          tf2::Vector3 pos = m.target.getOrigin() + v * (m.linear_speed * dt);
+          const tf2::Vector3 lead = pos - T_ee.getOrigin();
+          if (lead.length() > kJoyCartesianMaxLeadLin) {
+            pos = T_ee.getOrigin() + lead * (kJoyCartesianMaxLeadLin / lead.length());
+          }
+          m.target.setOrigin(pos);
+        } else {
+          // Angular velocity about base-frame axes: stick left rolls left, up tips up, left turns left.
+          v.setX(-v.x());
+          v.setY(-v.y());
+          const double angle = v.length() * m.angular_speed * dt;
+          tf2::Quaternion q_step(v.normalized(), angle);
+          tf2::Quaternion q = (q_step * m.target.getRotation()).normalized();
+          const double lead =
+            (q * T_ee.getRotation().inverse()).normalized().getAngleShortestPath();
+          if (lead > kJoyCartesianMaxLeadAng) {
+            q = T_ee.getRotation().slerp(q, kJoyCartesianMaxLeadAng / lead).normalized();
+          }
+          m.target.setRotation(q);
+        }
+      }
+    }
+
+    broadcast_in_base(m.target_frame_name, m.target);
+
+    if (just_latched) {
+      publish_arm_tracking(m.group, true);
+      RCLCPP_INFO(get_logger(), "%s cartesian engaged", m.group.c_str());
+    }
+  }
+}
+
 void SOBITSTeleop::teleop()
 {
   if (!joy_received_) {return;}
+  if (!joy_lost_ && std::chrono::steady_clock::now() - last_joy_time_ > kJoyTimeout) {
+    joy_lost_ = true;
+    std::fill(latest_axes_.begin(), latest_axes_.end(), 0.0f);
+    std::fill(latest_buttons_.begin(), latest_buttons_.end(), 0);
+    RCLCPP_WARN(get_logger(), "No joy messages: stopping, everything counts as released");
+  }
   if (requires_joint_states_ && !joint_state_initialized_) {return;}
 
+  process_joy_cartesian();  // first: an engaged arm locks the rest
+  update_stale_buttons();
   process_joints();
   process_poses();
   process_pose_blends();
@@ -1369,7 +1623,10 @@ void SOBITSTeleop::teleop()
   // Quest controllers: Unity publishes Quest frames directly under base_footprint.
   bool base_odom_ok = true;  // always ready; kept as guard variable for structure
 
-  if (this->has_parameter("controller_cartesian.groups_name")) {
+  // Skipped for stick-only cartesian configs, which have no HMD/controller TF.
+  if (this->has_parameter("controller_cartesian.groups_name") &&
+    (!quest_arm_mappings_.empty() || !quest_tracked_groups_.empty()))
+  {
     // Head / HMD — also used as body reference for arm target scaling
     bool head_tf_ok = false;
     tf2::Transform current_tf;  // controller pose this tick, base_footprint
@@ -1380,12 +1637,7 @@ void SOBITSTeleop::teleop()
         current_tf_hmd_ = current_tf;
         current_tf_hmd_odom_ = T_base_hmd;
         // Re-broadcast under base_footprint (RViz visualization).
-        geometry_msgs::msg::TransformStamped hmd_msg;
-        hmd_msg.header.stamp = this->now();
-        hmd_msg.header.frame_id = base_frame_;
-        hmd_msg.child_frame_id = "hmd_link";
-        hmd_msg.transform = tf2::toMsg(T_base_hmd);
-        tf_broadcaster_->sendTransform(hmd_msg);
+        broadcast_in_base("hmd_link", T_base_hmd);
       }
     }
 
@@ -1427,12 +1679,7 @@ void SOBITSTeleop::teleop()
       st.current_tf_odom = T_base_ctrl;
       st.tf_ok = true;
       // Re-broadcast under base_footprint (RViz visualization).
-      geometry_msgs::msg::TransformStamped c_msg;
-      c_msg.header.stamp = this->now();
-      c_msg.header.frame_id = base_frame_;
-      c_msg.child_frame_id = st.controller_echo_frame_name;
-      c_msg.transform = tf2::toMsg(T_base_ctrl);
-      tf_broadcaster_->sendTransform(c_msg);
+      broadcast_in_base(st.controller_echo_frame_name, T_base_ctrl);
     }
 
     // Stale/lost input unlatches its arm — a frozen latch would teleport on the next

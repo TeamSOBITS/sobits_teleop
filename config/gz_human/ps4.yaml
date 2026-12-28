@@ -1,19 +1,15 @@
+# Shared layout of all SOBITS robots: see "PS4 / PS5 / keyboard layout" in the README.
 /**:
   ros__parameters:
     controllers_name:
     - controller_velocity
     controller_velocity:
-      enable_button: 5
-      fast_enable_button: 7
-      enable_axis: -1
-      fast_enable_axis: -1
+      enable_button: 5  # R1
       axis_sign: 1
       linear:
         x_axis: 1
         y_axis: 0
         scale: 0.2
-        fast_scale: 0.6
       angular:
         axis: 3
         scale: 0.2
-        fast_scale: 0.6

@@ -1,0 +1,8 @@
+/**:
+  ros__parameters:
+    # Topics and frames come from the robot descriptor (open_manipulator_description/config/omx_f.robot.yaml in
+    # TeamSOBITS/open_manipulator, which also gives the gripper the JointTrajectoryController it needs).
+    robot_topic_name:
+      # The OMX bringup runs outside the /omx_f namespace, hence the absolute names.
+      robot_description_node: /robot_state_publisher
+      move_group_node: /move_group

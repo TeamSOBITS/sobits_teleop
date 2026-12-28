@@ -42,8 +42,8 @@ Meta Questのセットアップについては[こちら](https://github.com/Tea
 
 本パッケージは**ロボット非依存**です．ロボット固有の設定はすべて1つのconfigディレクトリ
 （`config/{robot_name}/`）にまとまっており，起動時に`robot_name:=<名前>`で選択します．
-SOBITSロボット（`sobit_home`、`sobit_pro`、`sobit_edu`、`sobit_mini`、`sobit_light`）用の
-configは同梱済みで，新しいロボットへの移植はこのディレクトリを作成するだけです —
+SOBITSロボット（`sobit_home`、`sobit_pro`、`sobit_edu`、`sobit_mini`、`sobit_light`）と
+ROBOTIS OpenMANIPULATOR `omx_f`（ロボット記述子を含む[フォーク版](https://github.com/TeamSOBITS/open_manipulator)を使用）用のconfigは同梱済みで，新しいロボットへの移植はこのディレクトリを作成するだけです —
 コードやlaunchの変更は不要です（[新しいロボットへの移植](#新しいロボットへの移植)参照）．
 
 対応入力デバイス：`ps4`、`ps5`、`quest`、`keyboard`
@@ -125,9 +125,10 @@ configは同梱済みで，新しいロボットへの移植はこのディレ�
 | ファイル | 役割 |
 |---|---|
 | `common.yaml` | トピック名，ループ周期，台車の速度上限 |
-| `{device}.yaml` | 使用するデバイスのボタン・軸マッピング（`ps5`はロボットに`ps5.yaml`がなければ`ps4.yaml`を使う） |
+| `{device}.yaml` | 使用するデバイスのボタン・軸マッピング（`ps5`と`keyboard`は専用のファイルがなければ`ps4.yaml`を使う） |
+| `ps4_servo.yaml`，`keyboard_servo.yaml` | スティックで動かすアーム．`use_moveit:=true use_servo:=true`のとき`{device}.yaml`に重ねて読み込む |
 | `arm_backend_plan.yaml` | Plan-and-replaceアーム追跡バックエンドのチューニング（Quest使用時のみ） |
-| `arm_backend_servo.yaml` | MoveIt Servoアーム追跡バックエンドのチューニング（Quest使用時のみ） |
+| `arm_backend_servo.yaml` | MoveIt Servoアーム追跡バックエンドのチューニング（Quest / PS4 / キーボード） |
 | `arm_scale_calibrator.yaml` | アームリーチキャリブレーションパラメータ（Quest使用時のみ） |
 
 **アームの構成情報**（アームの一覧・planning group・目標/エンドエフェクタのフレーム・
@@ -144,12 +145,18 @@ configは同梱済みで，新しいロボットへの移植はこのディレ�
     robot_topic_name:   # ディスクリプタを持つロボットでは省略
       base_frame: base_footprint
       joint_states_topic: joint_states
+      # robot_description_node: /robot_state_publisher   # /<robot_name>の外で動く場合のみ
       joint_trajectory_topic:
         head:      head_position_controller/joint_trajectory
         body:      body_position_controller/joint_trajectory
         arm_left:  arm_left_position_controller/joint_trajectory
         arm_right: arm_right_position_controller/joint_trajectory
       cmd_vel_topic: cmd_vel
+      # 任意．<robot_name>名前空間の外でスタックが動くロボット用（例: omx_f）．
+      # 既定値: base_footprint / robot_state_publisher / /<robot_name>/move_group
+      # base_frame: link0
+      # robot_description_node: /robot_state_publisher
+      # move_group_node: /move_group
 
     # 台車の上限 [m/s, rad/s]．controller_velocityのscaleはこれに対する割合．
     base_max_speed:
@@ -183,12 +190,13 @@ configは同梱済みで，新しいロボットへの移植はこのディレ�
           - head_pan_joint
         head_tilt_joint:
           button:      2    # 有効化ボタン
-          fast_button: 6    # 押している間、高速モード
+          fast_button: -1   # 任意：押している間、fast_speedで動く．-1で無効
           axis:        1    # ジョイスティック軸
           axis_sign:   1    # 正負を反転する場合は-1
           dominant_over: -1 # この軸より大きい間だけ駆動．-1で無効
-          speed:       0.1  # 通常速度
-          fast_speed:  0.5  # 高速モード時の速度
+          speed:       0.4  # 通常速度 [rad/s]（直動関節は[m/s]）
+          fast_speed:  1.5  # 高速モード時の速度（単位は同じ）
+          max_lead:    0.15 # 指令値が関節より先行できる距離 [radまたはm]．必須
 
     controller_poses:        # 定義済みポーズへの移動
       trigger: 8            # 任意の修飾ボタン．不要なら省略
@@ -215,7 +223,7 @@ configは同梱済みで，新しいロボットへの移植はこのディレ�
 
     controller_velocity:     # 台車制御
       enable_button: 5      # 有効化．linear/angular 双方を armする
-      fast_enable_button: 7 # enable_axis / fast_enable_axis も使用可
+      fast_enable_button: -1 # 任意：押している間fast_scale．enable_axis / fast_enable_axis も使用可
       axis_sign:   1
       linear:
         x_axis:     1
@@ -229,6 +237,20 @@ configは同梱済みで，新しいロボットへの移植はこのディレ�
 ```
 
 </details>
+
+ジョグは実測位置ではなく，最後の指令値に毎回の移動量を加えます．重力や摩擦で
+指令値より低い位置に止まる関節は，実測位置を基準にすると上に動けないためです．
+スティックを離すと何も送らず，コントローラが最後の指令値を保持します．次のジョグは
+その指令値から再開しますが，その間に関節が別の要因で動いた場合は実測位置から
+再開します．
+
+`max_lead`は指令値を実測位置からこの距離以内に保ちます．動きを妨げられた関節に
+指令値がたまり，解放時に飛び出すのを防ぎます．関節が指令値より下がって止まる
+距離より大きくしてください．妨げられた関節が押す強さもこの値で決まります．
+`max_lead`のない関節はエラーを出して無効になります．
+
+joyメッセージが0.5秒届かない場合（コントローラが抜けたときなど）は，すべて離された
+ものとして扱います．台車は停止し，関節は最後の指令値を保持します．
 
 #### ポーズサイクル
 
@@ -273,7 +295,7 @@ controller_poses:
       dominant_over: -1   # この軸より大きい間だけ駆動．-1で無効
       to_button: -1       # 軸のないデバイス用のボタン指定
       from_button: -1
-      speed: 0.6          # 最大変位時の1周期（50 ms換算）あたりrad
+      speed: 12.0         # 最大変位時の速度 [rad/s]
 ```
 
 端点はポーズから取得するため，関節の値の定義は一箇所で済みます．2つのポーズが
@@ -339,13 +361,14 @@ infoログを1行出して従来どおり`common.yaml`を使うため，それ�
 | 引数 | デフォルト | 説明 |
 |---|---|---|
 | `robot_name` | `sobit_home` | ロボット名（configディレクトリの選択に使用） |
-| `device` | `ps4` | 入力デバイス：`ps4`、`ps5`、`quest`、`keyboard`（`ps5` = DualSense：`config/{robot_name}/ps5.yaml`があればそれを，なければ`ps4.yaml`を読む．[PS4 / PS5](#ps4--ps5)参照） |
+| `device` | `ps4` | 入力デバイス：`ps4`、`ps5`、`quest`、`keyboard`（`ps5` = DualSense．`ps5`と`keyboard`は`config/{robot_name}/{device}.yaml`があればそれを，なければ`ps4.yaml`を読む．[PS4 / PS5](#ps4--ps5)参照） |
 | `joystick_device` | `/dev/input/js0` | ジョイスティックデバイスパス（PS4/PS5のみ） |
 | `ros_ip` | `127.0.0.1` | QuestのTCPエンドポイント（`ros_tcp_endpoint`）の`ROS_IP`．既定値はUSB接続用（launchが`adb reverse tcp:10000 tcp:10000`を実行），Wi-Fi接続ではPCのIPを指定 |
 | `use_ds4drv` | `false` | `ds4drv`を同時起動する（PS4のみ．ds4drvはDualSense非対応のため`ps5`では無視） |
-| `use_moveit` | `false` | アーム追跡バックエンドを起動する（Questのみ） |
+| `keyboard_config` | `config/keyboard_joy.yaml` | キーボードのキー配置．記録用のキーを加えた[sobits_vla_tools](https://github.com/TeamSOBITS/sobits_vla_tools)の配置などを指定できる |
+| `use_moveit` | `false` | アーム追跡バックエンドを起動する（plan: Questのみ，Servo: Quest / PS4 / PS5 / キーボード） |
 | `use_servo` | `false` | Plan-and-replaceの代わりにMoveIt Servoバックエンドを使用する（`use_moveit:=true`が必要） |
-| `use_wbc` | `false` | 代わりに全身制御器（`sobits_wbc`）で追従する．`move_group`は不要（Questのみ） |
+| `use_wbc` | `false` | 代わりに全身制御器（`sobits_wbc`）で追従する．`move_group`は不要（Quest / PS4 / PS5 / キーボード） |
 | `wbc_mode` | `arm_only` | `arm_only`は昇降軸を固定，`arm_lift`は昇降軸も使う |
 | `use_sim_time` | `false` | シミュレーション時刻を使用する（シミュレータ共通） |
 | `hand_left_type` / `hand_right_type` | `en02_op` | 各アームのエンドエフェクタ（`en02_op`，`yubi`，`none`）．ロボットのlaunchと同じ値．ディスクリプタでこれらを宣言するロボット（SOBIT HOME）では，コントローラのプリセットを`config/hands/<hand>.yaml`（`poses`）から取得し，ハンドにない関節のジョグ割り当てを削除し，`none`ではその側のハンド割り当てをすべて削除する |
@@ -363,6 +386,34 @@ infoログを1行出して従来どおり`common.yaml`を使うため，それ�
 ---
 
 ### テレオペノード実行
+
+#### PS4 / PS5 / キーボードの共通配置
+
+SOBITSの全ロボットで同じ配置を使う．各ロボットは`config/{robot_name}/`に専用の`ps4.yaml`と`keyboard.yaml`を持ち，
+`test/test_shared_layout.py`が一致を確認する．変更するときは両方のファイルと全ロボットを同時に変更すること．ボタンを押しながら
+スティックを動かし，離すと止まる．該当する部位のないロボットではボタンは無視される．
+
+| 操作 | PS4 / PS5 | キー |
+| --- | --- | --- |
+| 頭部 | △ + 左スティック | q |
+| 肩 | ○ + 左スティック | w |
+| 肘 | × + 左スティック（`sobit_pro`の下側の肘は右スティック） | e |
+| 手首 | □ + 左スティック | r |
+| 胴体（`sobit_home`の昇降，`sobit_mini`の回転） | R2 + 左スティック | a |
+| 台車 | R1 + 左スティックで移動，右スティックで旋回 | f |
+| ハンドの直線移動（Servo） | L2 + 左スティック，右スティックで上下 | d |
+| ハンドの回転（Servo．`sobit_home`，`sobit_light`） | L2 + R2 + 左スティックで傾き・ロール，右スティックで旋回 | d + a |
+| グリッパの微調整 | L1 + スティック上（開く）/ 下（閉じる） | s |
+| グリッパの開閉 | L3．右グリッパはR3 | c，v |
+| 登録ポーズ | SHARE + △ 初期，○ 検出，□ 運搬，× ロボット固有 | z + q，w，r，e |
+| アームの切替（Servo，`sobit_home`） | OPTIONS | x |
+
+- 双腕のロボットでは，左スティックが左のアームとグリッパ，右スティックが右のアームとグリッパを動かす．
+- 肩，肘，手首のいずれも，スティック上でハンドが上がり，下で下がる．スティック左で左に動く，または左にロールする．
+- キーボードでは左手で部位のキーを押し，右手で方向を入力する．i / k / j / lが左スティックの上 / 下 / 左 / 右，
+  p / ; / u / oが右スティックになる（矢印キーも同じ）．`config/keyboard_joy.yaml`がキーにPS4のボタン番号を
+  割り当てるため，`keyboard.yaml`の値は`ps4.yaml`と同じになる．
+- L2でハンドを動かしている間，関節，グリッパの微調整，台車は止まる．L2を離したときに押したままのボタンは，押し直すと再び有効になる．
 
 #### PS4 / PS5
 
@@ -408,6 +459,9 @@ ros2 launch sobits_teleop sobits_teleop.launch.py \
   robot_name:=sobit_home \
   device:=keyboard
 ```
+
+先に「KeyboardJoy Control Window」をクリックすること．キー入力はこのウィンドウが選択されている間だけ有効で，選択が外れると
+ロボットは止まる．
 
 #### シミュレーションのフローティングエンドエフェクタ（`en02_op_floating`，`yubi_floating`）
 
@@ -479,7 +533,7 @@ ros2 launch sobits_teleop sobits_teleop.launch.py \
   use_servo:=true        # 省略するとPlan-and-replaceバックエンド
 ```
 
-MoveItの2つのlauncherは`launch/include/`にあり，アーム構成を`quest.yaml`/`common.yaml`から
+MoveItの2つのlauncherは`launch/include/`にあり，アーム構成をデバイスyaml（`quest.yaml`または`{device}_servo.yaml`）/`common.yaml`から
 注入するため，バックエンドのconfigはチューニングのみです．
 
 #### Plan-and-replaceのチューニング — `config/{robot_name}/arm_backend_plan.yaml`
@@ -628,7 +682,7 @@ servo_bridge:
 `servo_node`を上書きすればそれに追従します．特定のアームだけ変えたい場合は
 `servo_bridge.{arm_name}.*`に直接キーを書けば，テンプレートより優先されます．
 
-ターゲットフレームとエンドエフェクタフレームはここに含めません．`quest.yaml`が
+ターゲットフレームとエンドエフェクタフレームはここに含めません．デバイスyamlが
 それらの定義元であり，servoのlauncherがbridgeへ転送するため，定義は一箇所です．
 bridgeを単体起動した場合はC++側の既定値が使われます．
 
@@ -712,6 +766,33 @@ controller_cartesian:
 関節に割り当て，`controller_cartesian`はアームに解くべき姿勢を与えます．どちらの
 アームバックエンドのlauncherも`controller_cartesian.groups_name`から対象アームを
 決定します．
+
+#### Cartesianグループ（PS4 / キーボード + Servo）
+
+`use_moveit:=true use_servo:=true device:=ps4|ps5|keyboard`では`{device}.yaml`に重ねて
+`{device}_servo.yaml`を読み込みます．`axes`を持ち`controller_frame_name`を持たない
+グループは，同じtarget TFをスティックで動かします．enableを押すとtargetが
+エンドエフェクタに合わせられ，スティックで`robot_topic_name.base_frame`（既定`base_footprint`）上の速度として移動します．
+あとはQuestと同じく`servo_target_bridge`がposeとしてServoへ送ります．
+他の操作はそのまま使えますが，enableを押している間，関節と台車は止まります．
+
+```yaml
+controller_cartesian:
+  select_button: 9                # 任意: アーム切替（enable離し時）
+  groups_name: [arm_right, arm_left]
+  arm_right:
+    end_effector_frame_name: hand_right_end_effector_link
+    target_frame_name: right_target_link
+    enable_button: 6              # 押している間動く
+    rotate_button: 7              # 任意: 同時に押している間はハンドを回転
+    axes: [1, 0, 4]               # base座標のx, y, z
+    rotate_axes: [0, 1, 3]        # ロール，ピッチ，ヨー: 左で左ロール，上で上向き，左で左旋回
+    linear_speed: 0.06            # 最大倒し時 m/s
+    angular_speed: 0.25           # 最大倒し時 rad/s
+```
+
+targetは実際のエンドエフェクタから5 cm / 0.3 rad以上先行しないため，
+リミットで止まったアームがenableを離した瞬間に跳ねることはありません．
 
 <p align="right">(<a href="#readme-top">上に戻る</a>)</p>
 

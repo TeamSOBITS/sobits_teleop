@@ -43,7 +43,9 @@ For Meta Quest setup instructions, please refer to [this repository](https://git
 The package is **robot-agnostic**: everything robot-specific lives in one
 config directory (`config/{robot_name}/`), selected at launch with
 `robot_name:=<name>`. Ready-made configs are provided for the SOBITS robots
-(`sobit_home`, `sobit_pro`, `sobit_edu`, `sobit_mini`, `sobit_light`); porting
+(`sobit_home`, `sobit_pro`, `sobit_edu`, `sobit_mini`, `sobit_light`), plus
+ROBOTIS OpenMANIPULATOR `omx_f` (with
+[our fork](https://github.com/TeamSOBITS/open_manipulator), which holds its robot descriptor); porting
 to a new robot means writing that directory — no code or launch changes
 (see [Porting to a New Robot](#porting-to-a-new-robot)).
 
@@ -126,9 +128,10 @@ is the only robot-specific part of the package:
 | File | Purpose |
 |---|---|
 | `common.yaml` | Topic names, loop rate and base speed limits |
-| `{device}.yaml` | Button/axis mappings for the selected input device (`ps5` falls back to `ps4.yaml` when the robot has no `ps5.yaml`) |
+| `{device}.yaml` | Button/axis mappings for the selected input device (`ps5` and `keyboard` use `ps4.yaml` when the robot has no file of their own) |
+| `ps4_servo.yaml`, `keyboard_servo.yaml` | The stick arm, loaded over `{device}.yaml` with `use_moveit:=true use_servo:=true` |
 | `arm_backend_plan.yaml` | Plan-and-replace arm-tracking backend tuning (Quest only) |
-| `arm_backend_servo.yaml` | MoveIt Servo arm-tracking backend tuning (Quest only) |
+| `arm_backend_servo.yaml` | MoveIt Servo arm-tracking backend tuning (Quest / PS4 / keyboard) |
 | `arm_scale_calibrator.yaml` | Arm reach calibration parameters (Quest only) |
 
 The **arm identity** — which arms exist, their planning groups, target/EE
@@ -148,12 +151,18 @@ robot-independent.
     robot_topic_name:   # omitted when the robot has a descriptor
       base_frame: base_footprint
       joint_states_topic: joint_states
+      # robot_description_node: /robot_state_publisher   # only if it runs outside /<robot_name>
       joint_trajectory_topic:
         head:      head_position_controller/joint_trajectory
         body:      body_position_controller/joint_trajectory
         arm_left:  arm_left_position_controller/joint_trajectory
         arm_right: arm_right_position_controller/joint_trajectory
       cmd_vel_topic: cmd_vel
+      # Optional, for robots whose stack runs outside the <robot_name> namespace
+      # (e.g. omx_f). Defaults: base_footprint / robot_state_publisher / /<robot_name>/move_group
+      # base_frame: link0
+      # robot_description_node: /robot_state_publisher
+      # move_group_node: /move_group
 
     # Base limits [m/s, rad/s]; controller_velocity scales are fractions of these.
     base_max_speed:
@@ -187,12 +196,13 @@ robot-independent.
           - head_pan_joint
         head_tilt_joint:
           button:      2    # Enable button
-          fast_button: 6    # Hold to move faster
+          fast_button: -1   # Optional: hold to move at fast_speed; -1 = off
           axis:        1    # Joystick axis
           axis_sign:   1    # Invert direction if needed
           dominant_over: -1 # Only drive while |axis| exceeds this axis; -1 = off
-          speed:       0.1  # Speed when button pressed
-          fast_speed:  0.5  # Speed when fast_button pressed
+          speed:       0.4  # rad/s (m/s for a prismatic joint) when button pressed
+          fast_speed:  1.5  # Same, while fast_button is held
+          max_lead:    0.15 # How far the command may run ahead of the joint [rad or m], required
 
     controller_poses:        # Move to predefined poses
       trigger: 8            # Optional modifier button; omit for none
@@ -219,7 +229,7 @@ robot-independent.
 
     controller_velocity:     # Mobile base control
       enable_button: 5      # Enable; arms both linear and angular
-      fast_enable_button: 7 # enable_axis / fast_enable_axis also work
+      fast_enable_button: -1 # optional: hold for fast_scale; enable_axis / fast_enable_axis also work
       axis_sign:   1
       linear:
         x_axis:     1
@@ -233,6 +243,20 @@ robot-independent.
 ```
 
 </details>
+
+Jogging adds each step to the last command, not to the measured position: a joint
+that rests below its command (gravity, friction) would otherwise never climb. On
+release nothing is sent and the controller holds the last command. The next jog
+continues from it, or from the measured position if something else moved the
+joint in between.
+
+`max_lead` keeps the command within this distance of the measured position, so a
+blocked joint does not collect command and jump when it comes free. It must be
+larger than the distance the joint rests below its command, and it also sets how
+hard a blocked joint pushes. A joint without `max_lead` is skipped with an error.
+
+If no joy message arrives for 0.5 s (controller unplugged), everything counts as
+released: the base stops and the joints hold their last command.
 
 #### Pose cycles
 
@@ -278,7 +302,7 @@ controller_poses:
       dominant_over: -1   # only drive while |axis| exceeds this axis; -1 = off
       to_button: -1       # button alternative for devices with no axis
       from_button: -1
-      speed: 0.6          # rad per legacy 50 ms tick at full deflection
+      speed: 12.0         # rad/s at full deflection
 ```
 
 The endpoints come from the poses, so the joint values live in one place. The
@@ -345,13 +369,14 @@ All options are passed as CLI arguments — no need to edit the launch file.
 | Argument | Default | Description |
 |---|---|---|
 | `robot_name` | `sobit_home` | Robot name — selects the config directory |
-| `device` | `ps4` | Input device: `ps4`, `ps5`, `quest`, `keyboard` (`ps5` = DualSense: loads `config/{robot_name}/ps5.yaml` if present, else `ps4.yaml`, see [PS4 / PS5](#ps4--ps5)) |
+| `device` | `ps4` | Input device: `ps4`, `ps5`, `quest`, `keyboard` (`ps5` = DualSense; `ps5` and `keyboard` load `config/{robot_name}/{device}.yaml` if present, else `ps4.yaml`, see [PS4 / PS5](#ps4--ps5)) |
 | `joystick_device` | `/dev/input/js0` | Joystick device path (PS4/PS5 only) |
 | `ros_ip` | `127.0.0.1` | `ROS_IP` of the Quest TCP endpoint (`ros_tcp_endpoint`); the default suits USB (the launch runs `adb reverse tcp:10000 tcp:10000`), pass the PC's IP for Wi-Fi |
 | `use_ds4drv` | `false` | Launch `ds4drv` alongside (PS4 only; ds4drv does not support the DualSense, so `ps5` ignores it) |
-| `use_moveit` | `false` | Launch an arm-tracking backend (Quest only) |
+| `keyboard_config` | `config/keyboard_joy.yaml` | Key map of the keyboard, e.g. the one of [sobits_vla_tools](https://github.com/TeamSOBITS/sobits_vla_tools), which adds the recording keys |
+| `use_moveit` | `false` | Launch an arm-tracking backend (plan: Quest only; Servo: Quest / PS4 / PS5 / keyboard) |
 | `use_servo` | `false` | Pick the MoveIt Servo backend instead of plan-and-replace (requires `use_moveit:=true`) |
-| `use_wbc` | `false` | Track with the whole-body controller (`sobits_wbc`) instead; needs no `move_group` (Quest only) |
+| `use_wbc` | `false` | Track with the whole-body controller (`sobits_wbc`) instead; needs no `move_group` (Quest / PS4 / PS5 / keyboard) |
 | `wbc_mode` | `arm_only` | `arm_only` keeps the lift where it is, `arm_lift` lets it help |
 | `use_sim_time` | `false` | Use simulation clock (any simulator) |
 | `hand_left_type` / `hand_right_type` | `en02_op` | End effector per arm (`en02_op`, `yubi`, `none`), the same values as the robot launch. On a robot whose descriptor declares them (SOBIT HOME) the controller presets come from `config/hands/<hand>.yaml` (`poses`), jog mappings of joints the hand lacks are dropped, and `none` removes the side's hand mappings |
@@ -369,6 +394,36 @@ The floating rigs add `floating_input`, `hand_roll`, `record`, `record_directory
 ---
 
 ### Run Teleop Node
+
+#### PS4 / PS5 / keyboard layout
+
+All SOBITS robots use the same layout. Each has its own `ps4.yaml` and `keyboard.yaml` in `config/{robot_name}/`, and
+`test/test_shared_layout.py` checks that they agree: change both files, and every robot, together. Hold the
+button, then move the stick; releasing it stops. A robot without the part ignores the button.
+
+| Action | PS4 / PS5 | Key |
+| --- | --- | --- |
+| Head | △ + left stick | q |
+| Shoulder | ○ + left stick | w |
+| Elbow | × + left stick (`sobit_pro`: lower elbow on the right stick) | e |
+| Wrist | □ + left stick | r |
+| Body (`sobit_home` lift, `sobit_mini` roll) | R2 + left stick | a |
+| Base | R1 + left stick to drive, right stick to turn | f |
+| Hand in a straight line (Servo) | L2 + left stick, right stick for up / down | d |
+| Turn the hand (Servo; `sobit_home`, `sobit_light`) | L2 + R2 + left stick to tip and roll, right stick to turn | d + a |
+| Gripper, step by step | L1 + stick up (open) / down (close) | s |
+| Gripper open <-> close | L3; R3 for a right gripper | c, v |
+| Stored poses | SHARE + △ initial, ○ detecting, □ carrying, × robot-specific | z + q, w, r, e |
+| Next arm (Servo, `sobit_home`) | OPTIONS | x |
+
+- Robots with two arms: the left stick drives the left arm and gripper, the right stick the right ones.
+- Stick up lifts the hand and stick down lowers it, with the shoulder, elbow and wrist alike; stick left moves or rolls to
+  the left.
+- On the keyboard, the left hand holds the key of the part and the right hand gives the direction: i / k / j / l are the
+  left stick up / down / left / right, p / ; / u / o the right stick (the arrow keys too). `config/keyboard_joy.yaml` gives
+  the keys the PS4 button numbers, so `keyboard.yaml` has the same values as `ps4.yaml`.
+- While L2 moves the hand, joints, gripper steps and base wait. A button still held when L2 is released works again
+  after it is pressed again.
 
 #### PS4 / PS5
 
@@ -417,6 +472,8 @@ ros2 launch sobits_teleop sobits_teleop.launch.py \
   robot_name:=sobit_home \
   device:=keyboard
 ```
+
+Click the "KeyboardJoy Control Window" first: keys only count while it has the focus, and losing it stops the robot.
 
 #### Floating end effectors in simulation (`en02_op_floating`, `yubi_floating`)
 
@@ -488,7 +545,7 @@ ros2 launch sobits_teleop sobits_teleop.launch.py \
 ```
 
 The two MoveIt launchers live in `launch/include/` and inject the arm identity from
-`quest.yaml` / `common.yaml`, so the backend configs are tuning-only.
+the device yaml (`quest.yaml` or `{device}_servo.yaml`) / `common.yaml`, so the backend configs are tuning-only.
 
 #### Plan-and-replace tuning — `config/{robot_name}/arm_backend_plan.yaml`
 
@@ -644,7 +701,7 @@ it follows a `servo_node` override. A single arm can still be handled by
 setting the key directly under `servo_bridge.{arm_name}.*`, which wins over
 the template.
 
-The target and end-effector frames are **not** listed here: `quest.yaml` owns
+The target and end-effector frames are **not** listed here: the device yaml owns
 them and the servo launcher forwards them to the bridge, so they are defined
 once. The C++ defaults still cover them when the bridge runs standalone.
 
@@ -729,6 +786,33 @@ The two blocks are independent: `controller_tracking` maps a frame's motion onto
 named joints, while `controller_cartesian` gives an arm a pose to solve for. Both
 arm-backend launchers read `controller_cartesian.groups_name` to pick the arms
 they drive.
+
+#### Cartesian groups (PS4 / keyboard + Servo)
+
+With `use_moveit:=true use_servo:=true device:=ps4|ps5|keyboard` the node loads
+`{device}_servo.yaml` over `{device}.yaml`. A group with `axes` and no
+`controller_frame_name` drives the same target TF from the sticks: holding the
+enable latches the target onto the end effector, and the sticks move it as a
+velocity in `robot_topic_name.base_frame` (default `base_footprint`). `servo_target_bridge` then streams it to Servo as
+a pose, exactly as with Quest. The rest of the layout stays available; joints and base wait while the enable is held.
+
+```yaml
+controller_cartesian:
+  select_button: 9                # optional: next arm (enable released)
+  groups_name: [arm_right, arm_left]
+  arm_right:
+    end_effector_frame_name: hand_right_end_effector_link
+    target_frame_name: right_target_link
+    enable_button: 6              # hold to move
+    rotate_button: 7              # optional: hold as well to turn the hand instead
+    axes: [1, 0, 4]               # base-frame x, y, z
+    rotate_axes: [0, 1, 3]        # roll, pitch, yaw: stick left rolls left, up tips up, left turns left
+    linear_speed: 0.06            # m/s at full deflection
+    angular_speed: 0.25           # rad/s at full deflection
+```
+
+The target never leads the measured end effector by more than 5 cm / 0.3 rad,
+so an arm stuck at a limit does not lunge when the enable is released.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 

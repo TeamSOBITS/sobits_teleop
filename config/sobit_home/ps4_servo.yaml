@@ -1,0 +1,29 @@
+# MoveIt Servo (use_moveit:=true use_servo:=true), loaded over ps4.yaml, which keeps the rest of the layout.
+/**:
+  ros__parameters:
+    controllers_name:
+    - controller_cartesian
+    - controller_joints
+    - controller_poses
+    - controller_velocity
+    controller_cartesian:
+      select_button: 9  # OPTIONS: next arm (L2 released)
+      groups_name: [arm_right, arm_left]
+      arm_right:
+        end_effector_frame_name: hand_right_end_effector_link
+        target_frame_name: right_target_link
+        enable_button: 6  # L2, hold to move
+        rotate_button: 7  # R2, hold as well to turn the hand
+        axes: [1, 0, 4]  # base-frame x, y, z
+        rotate_axes: [0, 1, 3]  # roll, pitch, yaw
+        linear_speed: 0.06  # m/s at full deflection
+        angular_speed: 0.25  # rad/s at full deflection
+      arm_left:
+        end_effector_frame_name: hand_left_end_effector_link
+        target_frame_name: left_target_link
+        enable_button: 6  # L2, hold to move
+        rotate_button: 7  # R2, hold as well to turn the hand
+        axes: [1, 0, 4]  # base-frame x, y, z
+        rotate_axes: [0, 1, 3]  # roll, pitch, yaw
+        linear_speed: 0.06  # m/s at full deflection
+        angular_speed: 0.25  # rad/s at full deflection

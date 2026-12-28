@@ -12,11 +12,14 @@
 #include <tf2_msgs/msg/tf_message.hpp>
 #include "sobits_interfaces/action/move_to_pose.hpp"
 
+#include <algorithm>
+#include <chrono>
 #include <string>
 #include <map>
 #include <set>
 #include <vector>
 #include <cmath>
+#include <cstdint>
 #include <urdf/model.h>
 
 #include <geometry_msgs/msg/transform_stamped.hpp>
@@ -51,6 +54,8 @@ struct JointMap
   int dominant_over = -1;
   float speed = 0.0f;
   float fast_speed = 0.0f;
+  // How far the command may run ahead of the measured joint (rad or m), required.
+  double max_lead = 0.0;
   double min_pos = 0.0;
   double max_pos = 0.0;
 };
@@ -99,7 +104,7 @@ struct PoseBlendMap
   int to_button = -1;       // button alternative to the axis
   int from_button = -1;
   int dominant_over = -1;   // skip while |axis| <= |this axis| (shared stick)
-  double speed = 0.0;       // rad per legacy 50 ms tick at full deflection
+  double speed = 0.0;       // rad/s at full deflection
 };
 
 // Steps through an ordered list of poses, one per button press.
@@ -180,6 +185,27 @@ struct QuestArmMap
   double proximity_angle_threshold = 0.52; // radians (~30 deg, orientation)
 };
 
+// Cartesian group driven by sticks instead of a tracked controller (PS4 /
+// keyboard). It feeds the same target-TF + moveit_track_enabled path as a
+// QuestArmMap, so the arm backend cannot tell the two apart: on enable the
+// target latches onto the EE, then stick deflection integrates it as a velocity.
+struct JoyCartesianMap
+{
+  std::string group;
+  std::string end_effector_frame_name;
+  std::string target_frame_name;
+  std::string trajectory_topic;  // resolved name
+  int enable_button = -1;  // deadman
+  // Held together with enable_button: the sticks turn the hand instead of moving it.
+  int rotate_button = -1;
+  std::vector<int64_t> rotate_axes{0, 1, 3};  // roll, pitch, yaw
+  std::vector<int64_t> axes{-1, -1, -1};      // base-frame x, y, z
+  double linear_speed = 0.05;   // m/s at full deflection
+  double angular_speed = 0.5;   // rad/s at full deflection
+
+  bool latched = false;
+  tf2::Transform target;
+};
 
 // Per-controller-side arm tracking state (one entry per "left"/"right" etc.).
 struct ArmTrackState
@@ -250,6 +276,9 @@ private:
   std::string group_trajectory_topic(const std::string & group);
   // True if the button index is valid and currently down.
   bool button_down(int idx) const;
+  // button_down, but false until the button is pressed again if it was held while a stick arm was engaged.
+  bool button_enables(int idx) const;
+  void update_stale_buttons();
   // True on the rising edge of a button (down now, up on the previous tick).
   bool button_pressed(int idx) const;
   // True if the axis index is valid and past the hold threshold.
@@ -267,6 +296,15 @@ private:
   std::string topic_group_name(const std::string & topic);
   void process_cmd_vel();
   void process_tracked_group(QuestTrackedGroup & g);
+  // End-effector pose in base_frame_; false (with a warning naming `label`) without TF.
+  bool lookup_end_effector(
+    const std::string & label, const std::string & frame, tf2::Transform & out);
+  void broadcast_in_base(const std::string & child_frame, const tf2::Transform & tf);
+  // Integrates and broadcasts the stick-driven cartesian targets.
+  void process_joy_cartesian();
+  bool stick_arm_engaged() const;
+  // True while Servo streams to the controller behind this trajectory topic.
+  bool stick_arm_drives(const std::string & topic);
   // Looks up a Quest frame under base_footprint; rejects stale/invalid TF.
   bool lookup_quest_frame(
     const std::string & quest_frame, tf2::Transform & out,
@@ -294,6 +332,8 @@ private:
 
   bool joint_state_initialized_ = false;
   bool joy_received_ = false;
+  bool joy_lost_ = false;
+  std::chrono::steady_clock::time_point last_joy_time_;
   bool requires_joint_states_ = false;
   bool has_cartesian_groups_ = false;
   // Previous tick's cmd_vel enable state, for edge-triggered stop publish.
@@ -319,7 +359,32 @@ private:
   std::map<std::string, JointMap> joint_mappings_;
   std::map<std::string, QuestArmMap> quest_arm_mappings_;
   std::map<std::string, QuestTrackedGroup> quest_tracked_groups_;
+  // Ordered as in groups_name so select_button cycles predictably.
+  std::vector<JoyCartesianMap> joy_cartesian_;
+  // Cycles the active joy cartesian group (enable released); -1 = all groups live.
+  int joy_cartesian_select_button_ = -1;
+  std::vector<bool> stale_buttons_;  // see button_enables
+  size_t joy_cartesian_selected_ = 0;
+  // Max lead of a stick-driven target over the measured EE. Bounds windup when
+  // the arm cannot follow (reach/joint limit), so releasing never lunges.
+  static constexpr double kJoyCartesianMaxLeadLin = 0.05;  // m
+  static constexpr double kJoyCartesianMaxLeadAng = 0.3;   // rad
+  static constexpr double kJoyCartesianDeadzone = 0.12;
   std::map<std::string, double> joint_pos_;
+  // Last jog command per joint. A joint under load rests below its command, so the next jog
+  // continues from the command, unless something else moved the joint in between.
+  struct JogState
+  {
+    double command = NAN;
+    double rest = 0.0;      // measured position once settled after the release
+    double idle_s = 0.0;
+    bool settled = false;
+  };
+  std::map<std::string, JogState> jog_;
+  static constexpr double kJogSettleTime = 0.5;      // s
+  static constexpr double kJogMovedTolerance = 0.2;  // fraction of max_lead
+  // Jogs stop this fraction of the range before the limit: Gazebo holds a joint that rests on it.
+  static constexpr double kJogLimitMargin = 0.002;
   // Frame all Quest tracking resolves in; must be fixed to the arm's root.
   std::string base_frame_ = "base_footprint";
   double teleop_rate_hz_ = 100.0;
@@ -327,8 +392,6 @@ private:
   // Trajectory horizon, always two ticks: one tick stalls the controller on any
   // timer_ jitter, and a horizon past the tick leaves every goal unfinished.
   double dt() const {return 2.0 * tick_period();}
-  // Scales legacy per-50ms-tick config speeds to the actual loop period.
-  double jog_tick_scale_ = 1.0;
 
   std::vector<std::string> poses_name_;
   std::vector<PoseMap> pose_mappings_;
@@ -339,7 +402,8 @@ private:
   std::vector<int> latest_buttons_;
   std::vector<int> previous_buttons_;
 
-  std::vector<std::string> quest_groups_;
+  // controller_cartesian.groups_name: Quest-driven and stick-driven arms alike.
+  std::vector<std::string> cartesian_groups_;
 
   bool arm_tracking_ = false;
   // Per-controller-side arm tracking state, keyed by controller ("left"/"right").

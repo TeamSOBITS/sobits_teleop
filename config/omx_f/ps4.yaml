@@ -1,0 +1,111 @@
+# Shared layout of all SOBITS robots: see "PS4 / PS5 / keyboard layout" in the README.
+# joint4 has more max_lead to push against gravity going up.
+# Gripper: the fingers meet at -0.10, -0.12 presses them together.
+/**:
+  ros__parameters:
+    controllers_name:
+    - controller_joints
+    - controller_poses
+    controller_joints:
+      groups_name:
+      - arm
+      - gripper
+      arm:
+        joints_name:
+        - joint1
+        - joint2
+        - joint3
+        - joint4
+        - joint5
+        joint1:
+          button: 1  # o
+          axis: 0  # left stick left/right
+          axis_sign: 1
+          speed: 0.4
+          max_lead: 0.15
+        joint2:
+          button: 1  # o
+          axis: 1  # left stick up/down
+          axis_sign: -1
+          speed: 0.4
+          max_lead: 0.15
+        joint3:
+          button: 0  # x
+          axis: 1  # left stick up/down
+          axis_sign: -1
+          speed: 0.4
+          max_lead: 0.15
+        joint4:
+          button: 3  # square
+          axis: 1  # left stick up/down
+          axis_sign: -1
+          speed: 0.4
+          max_lead: 0.3
+        joint5:
+          button: 3  # square
+          axis: 0  # left stick left/right
+          axis_sign: -1
+          speed: 0.4
+          max_lead: 0.15
+      gripper:
+        joints_name:
+        - gripper_joint_1
+        gripper_joint_1:
+          button: 4  # L1
+          axis: 1  # left stick up/down
+          axis_sign: 1
+          speed: 0.5
+          max_lead: 0.15
+    controller_poses:
+      trigger: 8  # SHARE
+      poses:
+        poses_name:
+        - home
+        - gripper_open
+        - gripper_close
+        home:
+          button: 2  # triangle
+          time_from_start: 4.0
+          groups_name:
+          - arm
+          arm:
+            joints_name:
+            - joint1
+            - joint2
+            - joint3
+            - joint4
+            - joint5
+            positions:  # "home" of the ROBOTIS MoveIt config
+            - 0.0
+            - -1.57
+            - 1.57
+            - 1.57
+            - 0.0
+        gripper_open:
+          button: -1
+          time_from_start: 1.0
+          groups_name:
+          - gripper
+          gripper:
+            joints_name:
+            - gripper_joint_1
+            positions:
+            - 1.0
+        gripper_close:
+          button: -1
+          time_from_start: 1.0
+          groups_name:
+          - gripper
+          gripper:
+            joints_name:
+            - gripper_joint_1
+            positions:
+            - -0.12
+      cycles:
+        cycles_name:
+        - gripper_toggle
+        gripper_toggle:
+          button: 11  # L3
+          poses:  # open first: the hand boots closed
+          - gripper_open
+          - gripper_close
