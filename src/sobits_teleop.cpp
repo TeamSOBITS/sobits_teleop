@@ -494,8 +494,17 @@ void SOBITSTeleop::load_parameters()
             jm.fast_speed);
         get_param("controller_joints." + joint_group + "." + joint_name + ".max_lead",
             jm.max_lead);
+        get_param("controller_joints." + joint_group + "." + joint_name + ".min_pos",
+            jm.min_pos);
+        get_param("controller_joints." + joint_group + "." + joint_name + ".max_pos",
+            jm.max_pos);
         jm.joint_trajectory_topic = group_trajectory_topic(joint_group);
         if (jm.joint_trajectory_topic.empty()) {continue;}
+        if (jm.min_pos >= jm.max_pos) {
+          RCLCPP_ERROR(get_logger(), "Joint '%s' needs min_pos < max_pos — skipping",
+            joint_name.c_str());
+          continue;
+        }
         if (jm.max_lead <= 0.0) {
           RCLCPP_ERROR(get_logger(), "Joint '%s' needs max_lead > 0 (rad or m) — skipping",
             joint_name.c_str());
@@ -1241,6 +1250,7 @@ void SOBITSTeleop::process_joints()
       // min / max: a joint already inside the margin is not pulled back.
       target = std::clamp(target, std::min(lo + margin, measured), std::max(hi - margin, measured));
     }
+    target = std::clamp(target, std::min(m.min_pos, measured), std::max(m.max_pos, measured));
     jog.command = target;
 
     add(m, target);

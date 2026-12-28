@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <chrono>
 #include <string>
+#include <limits>
 #include <map>
 #include <set>
 #include <vector>
@@ -56,8 +57,9 @@ struct JointMap
   float fast_speed = 0.0f;
   // How far the command may run ahead of the measured joint (rad or m), required.
   double max_lead = 0.0;
-  double min_pos = 0.0;
-  double max_pos = 0.0;
+  // Optional jog range inside the URDF limits. A joint outside it is not pulled back.
+  double min_pos = -std::numeric_limits<double>::infinity();
+  double max_pos = std::numeric_limits<double>::infinity();
 };
 
 // One target group inside a locally-defined pose: joints + positions published

@@ -44,15 +44,35 @@ def test_one_joint_per_stick_direction(robot):
 
 
 @pytest.mark.parametrize('robot', ROBOTS)
-def test_gripper_opens_to_the_left(robot):
+def test_gripper_axis(robot):
     params = _params(robot, 'ps4')
     joints, blends = params['controller_joints'], params['controller_poses'].get('blends', {})
     axes = {n: joints[g][n]['axis'] for g in joints['groups_name'] for n in joints[g]['joints_name']
-            if joints[g][n]['button'] == L1}
+            if joints[g][n]['button'] == L1 and not n.endswith('l_mcp_joint')}
     axes.update({n: blends[n]['axis'] for n in blends.get('blends_name', [])})
     assert axes
     for name, axis in axes.items():
         assert axis == (3 if 'right' in name or name.startswith('r_') else 0), name
+
+
+def test_home_hands_open_outward():
+    blends = _params('sobit_home', 'ps4')['controller_poses']['blends']
+    assert blends['hand_left_grip']['axis_sign'] == -1
+    assert blends['hand_right_grip']['axis_sign'] == 1
+
+
+def test_home_finger_pose_range_matches_the_hand_modes():
+    params = _params('sobit_home', 'ps4')
+    joints, blends = params['controller_joints'], params['controller_poses']['blends']
+    with open(os.path.join(CONFIG, 'hands', 'en02_op.yaml')) as f:
+        modes = yaml.safe_load(f)['modes']
+    for side, axis in (('left', 1), ('right', 4)):
+        jog = joints[f'hand_{side}'][f'hand_{side}_finger_l_mcp_joint']
+        two, three = (modes[m]['finger_l_mcp_joint'][side] for m in ('2finger', '3finger'))
+        assert (jog['min_pos'], jog['max_pos']) == (min(two, three), max(two, three))
+        assert jog['axis'] == axis and jog['axis_sign'] * (three - two) > 0  # stick up: 3-finger
+        grip = blends[f'hand_{side}_grip']
+        assert (jog['dominant_over'], grip['dominant_over']) == (grip['axis'], axis)
 
 
 @pytest.mark.parametrize('robot', ROBOTS)

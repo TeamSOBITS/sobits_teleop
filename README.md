@@ -255,6 +255,9 @@ blocked joint does not collect command and jump when it comes free. It must be
 larger than the distance the joint rests below its command, and it also sets how
 hard a blocked joint pushes. A joint without `max_lead` is skipped with an error.
 
+`min_pos` / `max_pos` (optional) stop the jog inside the URDF limits. A joint already
+outside this range is not pulled back.
+
 If no joy message arrives for 0.5 s (controller unplugged), everything counts as
 released: the base stops and the joints hold their last command.
 
@@ -409,7 +412,8 @@ button, then move the stick; releasing it stops. A robot without the part ignore
 | Base | R1 + left stick to drive, right stick to turn | f |
 | Hand in a straight line (Servo) | L2 + left stick, right stick for up / down | d |
 | Turn the hand (Servo; `sobit_home`, `sobit_light`) | L2 + R2 + left stick to tip and roll, right stick to turn | d + a |
-| Gripper, step by step | L1 + stick left (open) / right (close) | s |
+| Gripper, step by step | L1 + stick left (open) / right (close); `sobit_home` right hand: right (open) / left (close) | s |
+| Finger pose (`sobit_home`, EN02-OP) | L1 + stick up (toward 3-finger) / down (toward 2-finger) | s |
 | Gripper open <-> close | L3; R3 for a right gripper | c, v |
 | Stored poses | SHARE + △ initial, ○ detecting, □ carrying, × robot-specific | z + q, w, r, e |
 | Next arm (Servo, `sobit_home`) | OPTIONS | x |

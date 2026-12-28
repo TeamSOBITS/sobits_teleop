@@ -13,6 +13,8 @@
       - body
       - arm_left
       - arm_right
+      - hand_left
+      - hand_right
       head:
         joints_name:
         - head_tilt_joint
@@ -126,6 +128,30 @@
           axis_sign: -1
           speed: 0.4
           max_lead: 0.15
+      hand_left:
+        joints_name:
+        - hand_left_finger_l_mcp_joint
+        hand_left_finger_l_mcp_joint:  # up: 3-finger pose, down: 2-finger pose
+          button: 4  # L1
+          axis: 1  # left stick up/down
+          axis_sign: 1
+          dominant_over: 0  # left/right is the grip
+          speed: 0.5
+          max_lead: 0.15
+          min_pos: -1.5707
+          max_pos: -0.7853
+      hand_right:
+        joints_name:
+        - hand_right_finger_l_mcp_joint
+        hand_right_finger_l_mcp_joint:  # up: 3-finger pose, down: 2-finger pose
+          button: 4  # L1
+          axis: 4  # right stick up/down
+          axis_sign: -1
+          dominant_over: 3  # left/right is the grip
+          speed: 0.5
+          max_lead: 0.15
+          min_pos: 0.7853
+          max_pos: 1.5707
     controller_poses:
       trigger: 8  # SHARE
       poses:
@@ -166,7 +192,7 @@
           time_from_start: 3.0
           groups_name:
           - hand_right
-      blends:  # L1 + stick: up opens, down closes
+      blends:  # L1 + stick: left hand opens to the left, right hand to the right
         blends_name:
         - hand_left_grip
         - hand_right_grip
@@ -176,13 +202,15 @@
           enable_button: 4  # L1
           axis: 0  # left stick left/right
           axis_sign: -1
+          dominant_over: 1  # up/down is the finger pose
           speed: 12.0
         hand_right_grip:
           from: hand_right_open
           to: hand_right_close
           enable_button: 4  # L1
           axis: 3  # right stick left/right
-          axis_sign: -1
+          axis_sign: 1
+          dominant_over: 4  # up/down is the finger pose
           speed: 12.0
       cycles:
         cycles_name:
