@@ -174,14 +174,14 @@
           from: hand_left_open
           to: hand_left_close
           enable_button: 4  # L1
-          axis: 1  # left stick up/down
+          axis: 0  # left stick left/right
           axis_sign: -1
           speed: 12.0
         hand_right_grip:
           from: hand_right_open
           to: hand_right_close
           enable_button: 4  # L1
-          axis: 4  # right stick up/down
+          axis: 3  # right stick left/right
           axis_sign: -1
           speed: 12.0
       cycles:

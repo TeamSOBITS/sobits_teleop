@@ -409,7 +409,7 @@ button, then move the stick; releasing it stops. A robot without the part ignore
 | Base | R1 + left stick to drive, right stick to turn | f |
 | Hand in a straight line (Servo) | L2 + left stick, right stick for up / down | d |
 | Turn the hand (Servo; `sobit_home`, `sobit_light`) | L2 + R2 + left stick to tip and roll, right stick to turn | d + a |
-| Gripper, step by step | L1 + stick up (open) / down (close) | s |
+| Gripper, step by step | L1 + stick left (open) / right (close) | s |
 | Gripper open <-> close | L3; R3 for a right gripper | c, v |
 | Stored poses | SHARE + △ initial, ○ detecting, □ carrying, × robot-specific | z + q, w, r, e |
 | Next arm (Servo, `sobit_home`) | OPTIONS | x |

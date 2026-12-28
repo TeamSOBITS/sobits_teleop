@@ -44,6 +44,18 @@ def test_one_joint_per_stick_direction(robot):
 
 
 @pytest.mark.parametrize('robot', ROBOTS)
+def test_gripper_opens_to_the_left(robot):
+    params = _params(robot, 'ps4')
+    joints, blends = params['controller_joints'], params['controller_poses'].get('blends', {})
+    axes = {n: joints[g][n]['axis'] for g in joints['groups_name'] for n in joints[g]['joints_name']
+            if joints[g][n]['button'] == L1}
+    axes.update({n: blends[n]['axis'] for n in blends.get('blends_name', [])})
+    assert axes
+    for name, axis in axes.items():
+        assert axis == (3 if 'right' in name or name.startswith('r_') else 0), name
+
+
+@pytest.mark.parametrize('robot', ROBOTS)
 def test_poses_and_gripper(robot):
     poses = _params(robot, 'ps4')['controller_poses']
     assert poses['trigger'] == SHARE

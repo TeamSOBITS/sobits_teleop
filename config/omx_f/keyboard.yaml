@@ -53,7 +53,7 @@
         - gripper_joint_1
         gripper_joint_1:
           button: 4  # key s
-          axis: 1  # i / k
+          axis: 0  # j / l
           axis_sign: 1
           speed: 0.5
           max_lead: 0.15
